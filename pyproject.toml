@@ -1,0 +1,45 @@
+[project]
+name = "ric"
+version = "0.1.0"
+description = "Experiments on when multi-agent orchestration beats a single agent, over public U.S. retail data."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+# Direct dependencies are pinned exactly: LangChain/LangGraph APIs change often
+# and experiment results must be reproducible. uv.lock pins the rest.
+dependencies = [
+    "duckdb==2.0.1",
+    "httpx==0.29.0",
+    "langchain==1.5.2",
+    "langchain-anthropic==1.7.13",
+    "langchain-core==1.8.5",
+    "langchain-google-genai==4.5.3",
+    "langchain-groq==1.2.1",
+    "langchain-openai==1.8.5",
+    "langgraph==1.2.24",
+    "langsmith==0.16.2",
+    "pydantic==2.14.4",
+    "pydantic-settings==2.16.3",
+    "pyyaml==6.0.4",
+    "sqlglot==30.35.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pre-commit==4.7.0",
+    "pytest==9.2.0",
+    "ruff==0.17.6",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,19 @@
+# Raw and derived data are never committed; `make ingest` rebuilds them.
+data/
+*.duckdb
+*.duckdb.wal
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python / tooling
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.cache/
+reports/raw/
+.DS_Store
