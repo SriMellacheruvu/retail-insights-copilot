@@ -48,4 +48,22 @@ only candidate that passed.
   model version from the response metadata with each eval run, and pin a dated model code
   before final runs.
 
-Rerun `make smoke` after adding keys and update this table.
+### 2026-11-26 (Groq key added)
+
+| Model | structured | tool_call |
+|---|---|---|
+| `groq:openai/gpt-oss-20b` | PASS, 3.8 s | PASS, 2.5 s |
+| `groq:openai/gpt-oss-120b` | PASS, 2.8 s | PASS, 2.5 s |
+| `groq:qwen/qwen3.8-27b` | PASS, 2.8 s | PASS, 3.1 s |
+
+**Why Groq is not the subject model (yet):** the Groq free plan caps each model at 8K tokens
+per minute and 200K per day. One Arm A question uses about 4K–19K tokens, because the
+semantic layer is resent with every model call. That means:
+- one question can exceed the per-minute limit;
+- one full repeat of 40 questions (about 400K tokens) exceeds the daily limit.
+
+Gemini flash-lite stays the subject model for every role, and Groq is the natural
+**judge**, which makes few calls and comes from a different model family. If a Groq model is
+added as a second subject later, run its eval over several days or on a subset.
+
+Rerun `make smoke` after adding keys and update these tables.

@@ -104,15 +104,14 @@ def main() -> None:
             },
             max_concurrency=1,
         )
-        save_local(results, args.arm, repeat_idx)
+        # Subset runs are saved as "partial-" so the scorecard never mixes them into results.
+        save_local(results, "partial" if args.only else "eval", args.arm, repeat_idx)
 
 
-def save_local(results, arm: str, repeat_idx: int) -> None:
+def save_local(results, kind: str, arm: str, repeat_idx: int) -> None:
     """Keep a local JSONL copy of every row so the scorecard can work offline."""
-    out = (
-        Path("reports/raw")
-        / f"eval-arm{arm}-r{repeat_idx}-{datetime.now(UTC):%Y%m%dT%H%M%SZ}.jsonl"
-    )
+    stamp = f"{datetime.now(UTC):%Y%m%dT%H%M%SZ}"
+    out = Path("reports/raw") / f"{kind}-arm{arm}-r{repeat_idx}-{stamp}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
     with out.open("w") as f:
         for row in results:

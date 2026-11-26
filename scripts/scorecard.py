@@ -1,0 +1,70 @@
+"""`make scorecard`: summarize saved eval runs (reports/raw/eval-*.jsonl) per arm and category.
+
+Reads the local copies the eval runner writes, so it works offline. Infra failures (provider
+errors on the free tier) are counted separately so they are not mistaken for wrong answers.
+"""
+
+import json
+import statistics
+from collections import defaultdict
+from pathlib import Path
+
+RAW_DIR = Path("reports/raw")
+CATEGORIES = ["retail_sales", "prices", "cross_domain", "ambiguous", "out_of_scope"]
+
+
+def load_rows(raw_dir: Path = RAW_DIR) -> dict[str, list[dict]]:
+    """Rows grouped by arm, taken from file names like eval-armA-r0-<time>.jsonl."""
+    by_arm: dict[str, list[dict]] = defaultdict(list)
+    for path in sorted(raw_dir.glob("eval-arm*.jsonl")):
+        arm = path.name.split("-")[1].removeprefix("arm")
+        by_arm[arm] += [json.loads(line) for line in path.read_text().splitlines()]
+    return by_arm
+
+
+def _mean(values: list) -> str:
+    vals = [v for v in values if v is not None]
+    return f"{100 * statistics.mean(vals):.0f}% (n={len(vals)})" if vals else "-"
+
+
+def _p90(values: list[float]) -> float:
+    return sorted(values)[max(0, round(0.9 * len(values)) - 1)]
+
+
+def summarize(rows: list[dict]) -> list[str]:
+    """Markdown lines for one arm: overall stats, then accuracy by category."""
+    outs = [r["outputs"] for r in rows]
+    infra = sum(1 for o in outs if (o.get("error") or "").startswith("provider:"))
+    tokens = [o["input_tokens"] + o["output_tokens"] for o in outs]
+    latency = [o["latency_s"] for o in outs]
+    lines = [
+        f"- runs: {len(rows)} (provider errors: {infra}, other fallbacks: "
+        f"{sum(o['fallback'] for o in outs) - infra}, repairs: {sum(o['repairs'] for o in outs)})",
+        f"- value accuracy: {_mean([r['scores'].get('value_correct') for r in rows])}",
+        f"- behavior accuracy: {_mean([r['scores'].get('behavior_correct') for r in rows])}",
+        f"- tokens/question: median {statistics.median(tokens):,.0f}",
+        f"- latency: median {statistics.median(latency):.1f}s, p90 {_p90(latency):.1f}s",
+        "",
+        "| category | value acc | behavior acc |",
+        "|---|---|---|",
+    ]
+    for cat in CATEGORIES:
+        sub = [r for r in rows if r["category"] == cat]
+        lines.append(
+            f"| {cat} | {_mean([r['scores'].get('value_correct') for r in sub])} | "
+            f"{_mean([r['scores'].get('behavior_correct') for r in sub])} |"
+        )
+    return lines
+
+
+def main() -> None:
+    """Print a scorecard for every arm with saved runs."""
+    by_arm = load_rows()
+    if not by_arm:
+        raise SystemExit(f"no eval runs in {RAW_DIR}; run `make eval ARM=A` first")
+    for arm, rows in sorted(by_arm.items()):
+        print(f"## Arm {arm}\n" + "\n".join(summarize(rows)) + "\n")
+
+
+if __name__ == "__main__":
+    main()
