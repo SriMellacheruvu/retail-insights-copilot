@@ -91,7 +91,7 @@ def _load_sample(mrts_rows, con=None):
 def test_checks_pass_on_clean_data():
     # Pad to pass the minimum-row check with distinct kinds of business.
     rows = census_mrts.parse_sheet(SHEET)
-    rows += [("9", f"kind {i}", False, date(2026, 1, 1), 1.0, None, False) for i in range(1000)]
+    rows += [(f"9{i}", f"kind {i}", False, date(2026, 1, 1), 1.0, None, False) for i in range(1000)]
     assert run_checks(_load_sample(rows)) == []
 
 

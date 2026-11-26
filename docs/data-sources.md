@@ -22,8 +22,11 @@ latest month). Its contents go into trace metadata as `data_vintage`.
   not available. Both are stored as `sales_musd = NULL` with the marker in `flag`.
   `is_preliminary` marks the latest month, labelled `(p)`, which Census revises the following
   month.
-- **Watch out:** "Department stores" appears under two NAICS codes (`4522` and `45221`), so
-  filter by `naics_code` rather than the label. The `CY CUM`, `PY CUM` and `TOTAL` columns are
+- **Watch out:** filter by `naics_code`, not the label. Labels vary between the not-adjusted
+  and adjusted sections; for example, NAICS 4453 is "Beer, wine, and liquor stores" in one and
+  "Beer, wine and liquor stores" in the other. "Department stores" appears under two codes
+  (`4522` and `45221`). Comma lists of codes are stored without spaces, such as `4411,4412`.
+  Many detailed kinds of business are published not adjusted only. The `CY CUM`, `PY CUM` and `TOTAL` columns are
   not loaded; compute those with SQL.
 
 ## BLS Consumer Price Index and average prices

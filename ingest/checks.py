@@ -15,7 +15,8 @@ CHECKS: list[tuple[str, str]] = [
         "mrts_unique_key",
         """SELECT count(*) FROM (
              SELECT 1 FROM mrts_sales
-             GROUP BY coalesce(naics_code, ''), kind_of_business, seasonally_adjusted, month
+             -- naics_code identifies a business; labels vary between sections.
+             GROUP BY coalesce(naics_code, kind_of_business), seasonally_adjusted, month
              HAVING count(*) > 1)""",
     ),
     (

@@ -53,8 +53,12 @@ def _clean_label(cell: object) -> str:
 
 
 def _clean_naics(cell: object) -> str | None:
-    """NAICS codes arrive as ints, comma lists or blanks; store them as text."""
-    text = str(cell).strip() if cell is not None else ""
+    """NAICS codes arrive as ints, comma lists or blanks; store them as text.
+
+    Spaces are removed because the workbook writes the same list as "4411,4412" in one place
+    and "722513, 722514, 722515" in another, and agents filter on this column.
+    """
+    text = str(cell).replace(" ", "") if cell is not None else ""
     return text or None
 
 

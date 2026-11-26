@@ -1,0 +1,96 @@
+# Semantic layer: what the tables mean and how standard metrics are computed.
+# Rendered into agent prompts by ric/semantic.py. Every arm gets the same text, so a
+# difference in accuracy between arms cannot come from one of them knowing more.
+
+tables:
+  mrts_sales:
+    description: >-
+      U.S. Census Monthly Retail Trade estimates: monthly sales by kind of business,
+      January 1992 to the latest month, in millions of dollars.
+    columns:
+      naics_code: >-
+        NAICS code identifying the kind of business, such as '4451' for grocery stores or
+        '4411,4412' for a group. NULL for aggregate rows such as
+        'Retail and food services sales, total'. Filter on this, not on the label.
+      kind_of_business: >-
+        Label from Census. The same business can have slightly different labels in the
+        adjusted and not-adjusted data, so use it for display only.
+      seasonally_adjusted: >-
+        TRUE for seasonally adjusted estimates. Many detailed kinds of business are
+        published only with FALSE.
+      month: First day of the month (DATE).
+      sales_musd: Sales in millions of U.S. dollars. NULL when Census suppressed the estimate.
+      flag: "'(S)' = suppressed (did not meet publication standards), '(NA)' = not available."
+      is_preliminary: TRUE for the latest month, which Census revises the following month.
+  bls_series:
+    description: Catalog of the BLS series loaded. Join to bls_values on series_id.
+    columns:
+      series_id: BLS series ID, such as 'CUUR0000SAF11'.
+      title: Item name, such as 'Food at home' or 'Eggs, grade A, large'.
+      measure: "'cpi' (CPI-U index, U.S. city average, 1982-84=100) or 'avg_price' (dollars)."
+      unit: Unit of value, such as 'index 1982-84=100' or 'dollars per dozen'.
+      seasonally_adjusted: TRUE for seasonally adjusted CPI series.
+  bls_values:
+    description: Monthly BLS observations from January 2010 onward.
+    columns:
+      series_id: BLS series ID.
+      month: First day of the month (DATE).
+      value: Index level or average price in dollars, depending on the series.
+  data_vintage:
+    description: Which download each source came from and its latest month. Rarely needed.
+
+metrics:
+  sales_yoy_pct:
+    description: >-
+      Year-over-year percent change in sales for a month versus the same month a year
+      earlier. Use not-adjusted data (seasonally_adjusted = FALSE) unless the question
+      asks for adjusted; seasonality cancels out over twelve months.
+    formula: 100 * (sales_musd[month] / sales_musd[month - 12 months] - 1)
+  sales_mom_pct:
+    description: >-
+      Month-over-month percent change. Use seasonally adjusted data
+      (seasonally_adjusted = TRUE); not-adjusted month-to-month changes mostly reflect the
+      calendar.
+    formula: 100 * (sales_musd[month] / sales_musd[month - 1 month] - 1)
+  annual_sales:
+    description: >-
+      Calendar-year total. Sum the 12 not-adjusted months, and only for years with all 12
+      months.
+    formula: sum(sales_musd) where seasonally_adjusted = FALSE, grouped by year
+  share_of_total:
+    description: >-
+      A kind of business's share of total retail and food services sales in the same month
+      and adjustment.
+    formula: 100 * sales_musd[business] / sales_musd['Retail and food services sales, total']
+  cpi_yoy_pct:
+    description: >-
+      Inflation rate: year-over-year percent change in a CPI index. Use the not-adjusted
+      series (series_id starting 'CUUR'). This is how the headline inflation rate is reported.
+    formula: 100 * (value[month] / value[month - 12 months] - 1)
+  avg_price_change:
+    description: Change in an average price, in dollars and in percent, between two months.
+    formula: value[later] - value[earlier]; 100 * (value[later] / value[earlier] - 1)
+  real_sales_growth_pct:
+    description: >-
+      Sales growth after removing price changes. Approximate it as nominal sales YoY minus
+      the matching CPI YoY, for example grocery stores against 'Food at home'. State that it
+      is an approximation.
+    formula: sales_yoy_pct - cpi_yoy_pct
+
+rules:
+  - '"Latest month" means the most recent month with data for the series asked about. Census and BLS have different latest months.'
+  - If a needed month is missing or suppressed, say so; never substitute a different month silently.
+  - BLS did not publish October 2025, so no BLS value exists for 2025-10 and October 2026 has no year-over-year comparison.
+  - Mention when an answer uses a preliminary month.
+  - Report percent changes rounded to one decimal place and dollar amounts in the source unit (millions of dollars for sales).
+
+glossary:
+  CPI-U: Consumer Price Index for All Urban Consumers.
+  NSA: Not seasonally adjusted (seasonally_adjusted = FALSE).
+  SA: Seasonally adjusted (seasonally_adjusted = TRUE).
+  GAFO: >-
+    General merchandise, apparel and accessories, furniture and other sales: stores that sell
+    department-store-type goods. An aggregate row in mrts_sales.
+  food at home: Groceries bought for home use (CPI item SAF11), as opposed to food away from home (restaurants).
+  grocery stores: NAICS 4451. Supermarkets are a subset (NAICS 44511, not-adjusted only).
+  NAICS: North American Industry Classification System, the codes used for kind of business.
