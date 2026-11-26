@@ -1,0 +1,51 @@
+# Models
+
+**Rule: free-tier models only.** Every role (`ROUTER_MODEL`, `ANALYST_MODEL`,
+`SINGLE_AGENT_MODEL`, `JUDGE_MODEL`) uses a model that is free to call: Gemini API free tier,
+Groq free plan, or OpenRouter `:free` models. `ric/models.py` only builds models for these
+providers, and each gets a client-side rate limiter set under its free-tier requests per
+minute.
+
+Free tiers have low per-minute and per-day limits, so:
+- Runs are paced instead of retried into 429s. The limiter is shared per provider, because
+  limits apply per project or org, not per model.
+- Eval sets and repeat counts are sized to fit a day's quota.
+- Free-tier capacity varies. A model that times out today is recorded as such, not quietly
+  replaced mid-experiment.
+
+## How defaults are chosen
+
+`make smoke` runs two capability checks on each candidate in `scripts/smoke_models.py`:
+1. **structured:** route a question into a valid `RouterDecision`.
+2. **tool_call:** call `run_sql` and get the expected value. The expected value comes from
+   hand-written SQL.
+
+This is a pass/fail gate, one call per check, not an accuracy measurement. Raw results are
+saved to `reports/raw/smoke-*.json`, which is not committed. Use `--only <text>` to rerun
+some of the candidates.
+
+## Smoke results
+
+### 2026-11-26 (Gemini key only)
+
+| Model | structured | tool_call | Notes |
+|---|---|---|---|
+| `google_genai:gemini-flash-lite-latest` | PASS, 0.9 s, 24 in / 61 out tokens | PASS, 8.8 s, 1,427 in / 103 out | SQL filtered on `naics_code = '4451'` and adjusted data, as the semantic layer instructs |
+| `google_genai:gemini-flash-latest` | FAIL | FAIL | 504 DEADLINE_EXCEEDED, then 503 "high demand" on a retry; free-tier capacity, not a code issue |
+| `groq:openai/gpt-oss-20b` | skipped | skipped | no `GROQ_API_KEY` |
+| `groq:openai/gpt-oss-120b` | skipped | skipped | no `GROQ_API_KEY` |
+| `groq:qwen/qwen3.8-27b` | skipped | skipped | no `GROQ_API_KEY` |
+
+**Provisional default:** `google_genai:gemini-flash-lite-latest` for every role. It is the
+only candidate that passed.
+
+**Known limitations of this default:**
+- **The judge is the same model it judges,** which risks self-preference bias. Once a Groq key
+  is set, move `JUDGE_MODEL` to a passing Groq model so judge and subject come from different
+  families.
+- **One provider means one model family.** Conclusions apply only to the models tested.
+- **The `-latest` aliases are hot-swapped by Google,** with two weeks' notice. Record the
+  model version from the response metadata with each eval run, and pin a dated model code
+  before final runs.
+
+Rerun `make smoke` after adding keys and update this table.

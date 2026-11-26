@@ -13,6 +13,7 @@ from typing import Any
 
 import duckdb
 import sqlglot
+from langchain_core.tools import StructuredTool
 from sqlglot import exp
 
 from ric.schemas import SqlQueryArgs, SqlQueryResult
@@ -80,3 +81,24 @@ def run_query(
     truncated = len(rows) > row_limit
     rows = [[_to_jsonable(v) for v in row] for row in rows[:row_limit]]
     return SqlQueryResult(columns=columns, rows=rows, row_count=len(rows), truncated=truncated)
+
+
+def make_sql_tool(
+    con: duckdb.DuckDBPyConnection, row_limit: int, timeout_s: float
+) -> StructuredTool:
+    """Wrap run_query as the LangChain tool every arm uses, so all arms get identical I/O."""
+
+    def run_sql(query: str, purpose: str) -> str:
+        result = run_query(con, SqlQueryArgs(query=query, purpose=purpose), row_limit, timeout_s)
+        return result.model_dump_json()
+
+    return StructuredTool.from_function(
+        run_sql,
+        name="run_sql",
+        description=(
+            "Run one read-only DuckDB SELECT over mrts_sales, bls_series, bls_values and "
+            "data_vintage. Returns JSON with columns, rows, row_count, truncated and error. "
+            "If error is set, fix the query and try again."
+        ),
+        args_schema=SqlQueryArgs,
+    )
