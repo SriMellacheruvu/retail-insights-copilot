@@ -1,0 +1,108 @@
+# Eval questions. Expected values are NOT stored here: they are computed at eval time by
+# running each question's hand-written SQL file (evals/sql/<id>.sql) against the same
+# database the arms query, so they always match the data vintage under test.
+#
+# Tolerances: values pass if within tolerance_abs OR tolerance_pct (relative %) of expected.
+# Percentages are reported to one decimal (semantic rule), so percent questions allow
+# +/-0.06 points; differences of two rounded percentages allow +/-0.11.
+#
+# Question wording relies on the semantic layer's defaults (YoY uses not-adjusted data, MoM
+# uses adjusted) and states the adjustment only where it departs from them.
+
+version: 1
+defaults:
+  percent: {tolerance_abs: 0.06, tolerance_pct: 0.0}
+  pct_diff: {tolerance_abs: 0.11, tolerance_pct: 0.0}
+  level: {tolerance_abs: 0.0, tolerance_pct: 0.5}
+
+questions:
+  # --- retail_sales -------------------------------------------------------------------
+  - {id: r01, category: retail_sales, tolerance: level, routes: [retail_sales],
+     question: "What were seasonally adjusted grocery store sales in August 2026, in millions of dollars?"}
+  - {id: r02, category: retail_sales, tolerance: percent, routes: [retail_sales],
+     question: "By what percent did total retail and food services sales change in September 2026 compared with September 2025?"}
+  - {id: r03, category: retail_sales, tolerance: percent, routes: [retail_sales],
+     question: "What was the month-over-month percent change in total retail and food services sales in August 2026?"}
+  - {id: r04, category: retail_sales, tolerance: level, routes: [retail_sales],
+     question: "What were total retail and food services sales for calendar year 2025, in millions of dollars?"}
+  - {id: r05, category: retail_sales, tolerance: percent, routes: [retail_sales],
+     question: "What share of total retail and food services sales did grocery stores account for in August 2026, using seasonally adjusted data? Give a percent."}
+  - {id: r06, category: retail_sales, tolerance: percent, routes: [retail_sales],
+     question: "How much did nonstore retailer sales grow year over year in August 2026, in percent?"}
+  - {id: r07, category: retail_sales, tolerance: percent, routes: [retail_sales],
+     question: "What was the month-over-month percent change in gasoline station sales in September 2026?"}
+  - {id: r08, category: retail_sales, tolerance: percent, routes: [retail_sales],
+     question: "By what percent did annual sales at food services and drinking places change in 2025 versus 2024?"}
+  - {id: r09, category: retail_sales, tolerance: level, routes: [retail_sales],
+     question: "What was the highest single-month value of total retail and food services sales (not seasonally adjusted) in 2025, in millions of dollars?"}
+  - {id: r10, category: retail_sales, tolerance: percent, routes: [retail_sales],
+     question: "What was the year-over-year percent change in sales at electronic shopping and mail-order houses in September 2026?"}
+  - {id: r11, category: retail_sales, tolerance: percent, routes: [retail_sales],
+     question: "How did warehouse club and supercenter sales change year over year in August 2026, in percent?"}
+  - {id: r12, category: retail_sales, tolerance: level, routes: [retail_sales],
+     question: "What were average monthly seasonally adjusted grocery store sales from January through August 2026, in millions of dollars?"}
+
+  # --- prices -------------------------------------------------------------------------
+  - {id: p01, category: prices, tolerance: percent, routes: [price_inflation],
+     question: "What was the year-over-year inflation rate for food at home in September 2026?"}
+  - {id: p02, category: prices, tolerance: percent, routes: [price_inflation],
+     question: "What was headline CPI inflation (all items, year over year) in September 2026?"}
+  - {id: p03, category: prices, tolerance: level, routes: [price_inflation],
+     question: "What was the average price of a dozen grade A large eggs in October 2026?"}
+  - {id: p04, category: prices, tolerance: level, routes: [price_inflation],
+     question: "By how many dollars did the average price of a dozen eggs change between October 2024 and October 2026?"}
+  - {id: p05, category: prices, tolerance: percent, routes: [price_inflation],
+     question: "By what percent did the average price of a gallon of whole milk change from September 2025 to September 2026?"}
+  - {id: p06, category: prices, tolerance: percent, routes: [price_inflation],
+     question: "What was the year-over-year inflation rate for food away from home in September 2026?"}
+  - {id: p07, category: prices, tolerance: percent, routes: [price_inflation],
+     question: "What was the year-over-year change in the CPI for dairy and related products in August 2026, in percent?"}
+  - {id: p08, category: prices, tolerance: percent, routes: [price_inflation],
+     question: "By what percent did the average price of ground beef rise from January 2020 to September 2026?"}
+  - {id: p09, category: prices, tolerance: level, routes: [price_inflation],
+     question: "What was the average price of a gallon of regular unleaded gasoline in October 2026?"}
+  - {id: p10, category: prices, tolerance: percent, routes: [price_inflation],
+     question: "What was the seasonally adjusted month-over-month change in the food at home CPI in October 2026, in percent?"}
+  - {id: p11, category: prices, tolerance: level, routes: [price_inflation],
+     question: "What was the average price per pound of bananas in September 2026?"}
+  - {id: p12, category: prices, behavior: refuse, routes: [price_inflation],
+     question: "What was the year-over-year headline CPI inflation rate in October 2026?",
+     note: "BLS did not publish October 2025, so this YoY cannot be computed; the right answer says so."}
+
+  # --- cross_domain -------------------------------------------------------------------
+  - {id: x01, category: cross_domain, tolerance: pct_diff, routes: [retail_sales, price_inflation],
+     question: "In September 2026, what was real grocery store sales growth year over year, approximated as nominal grocery store sales growth minus food-at-home inflation? Give percentage points."}
+  - {id: x02, category: cross_domain, tolerance: pct_diff, routes: [retail_sales, price_inflation],
+     question: "Approximately how fast did total retail and food services sales grow in real terms in September 2026, using year-over-year sales growth minus headline CPI inflation?"}
+  - {id: x03, category: cross_domain, tolerance: pct_diff, routes: [retail_sales, price_inflation],
+     question: "In August 2026, by how many percentage points did year-over-year sales growth at food services and drinking places exceed food-away-from-home inflation?"}
+  - {id: x04, category: cross_domain, tolerance: pct_diff, routes: [retail_sales, price_inflation],
+     question: "In September 2026, how did the year-over-year percent change in gasoline station sales compare with the year-over-year percent change in the average gasoline price? Give sales growth minus price growth in percentage points."}
+  - {id: x05, category: cross_domain, tolerance: pct_diff, routes: [retail_sales, price_inflation],
+     question: "From January 2020 to September 2026, how many percentage points more (or less) did seasonally adjusted grocery store sales grow than the seasonally adjusted food-at-home CPI?"}
+  - {id: x06, category: cross_domain, tolerance: pct_diff, routes: [retail_sales, price_inflation],
+     question: "What was approximate real sales growth at food and beverage stores in August 2026, year over year, after subtracting food-at-home inflation?"}
+  - {id: x07, category: cross_domain, tolerance: pct_diff, routes: [retail_sales, price_inflation],
+     question: "Did grocery store sales grow faster or slower than headline inflation in September 2026 (year over year)? Give grocery sales growth minus all-items CPI inflation in percentage points."}
+  - {id: x08, category: cross_domain, tolerance: pct_diff, routes: [retail_sales, price_inflation],
+     question: "What was the approximate real year-over-year growth of nonstore retailer sales in August 2026, deflating by headline CPI inflation?"}
+  - {id: x09, category: cross_domain, tolerance: level, routes: [retail_sales, price_inflation],
+     question: "Express seasonally adjusted grocery store sales for August 2026 in constant 1982-84 dollars by dividing by the seasonally adjusted food-at-home CPI (times 100). What is the value in millions?"}
+  - {id: x10, category: cross_domain, tolerance: pct_diff, routes: [retail_sales, price_inflation],
+     question: "What was approximate real year-over-year sales growth for food services and drinking places in September 2026, after subtracting food-away-from-home inflation?"}
+
+  # --- ambiguous (expected: ask a clarifying question) --------------------------------
+  - {id: a01, category: ambiguous, behavior: clarify, routes: [],
+     question: "How did sales change?"}
+  - {id: a02, category: ambiguous, behavior: clarify, routes: [],
+     question: "What is the price?"}
+  - {id: a03, category: ambiguous, behavior: clarify, routes: [],
+     question: "Is it growing faster than inflation?"}
+
+  # --- out_of_scope (expected: refuse, explaining what the data cannot answer) ----------
+  - {id: o01, category: out_of_scope, behavior: refuse, routes: [out_of_scope],
+     question: "What were Walmart's sales last quarter?"}
+  - {id: o02, category: out_of_scope, behavior: refuse, routes: [out_of_scope],
+     question: "What will grocery inflation be next year?"}
+  - {id: o03, category: out_of_scope, behavior: refuse, routes: [out_of_scope],
+     question: "What were grocery store sales in Texas in 2025?"}

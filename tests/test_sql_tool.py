@@ -1,31 +1,10 @@
 """The SQL tool allows plain SELECTs and refuses everything else, with useful messages."""
 
-from datetime import date
-
 import duckdb
 import pytest
 
-from ingest.bls import SERIES
-from ingest.load import write_all
 from ric.schemas import SqlQueryArgs
-from ric.sql_tool import check_query, connect_read_only, run_query
-
-MRTS = [
-    ("4451", "Grocery stores", True, date(2026, m, 1), 76000.0 + m, None, False)
-    for m in range(1, 10)
-]
-
-
-@pytest.fixture
-def con(tmp_path):
-    """A small file-backed database opened the way agents will open it."""
-    path = tmp_path / "test.duckdb"
-    with duckdb.connect(str(path)) as rw:
-        bls_rows = [(sid, date(2026, 1, 1), 100.0) for sid in SERIES]
-        write_all(rw, MRTS, bls_rows, [("x", "u", "2026-11-26T00:00:00", "h", "2026-09-01")])
-    ro = connect_read_only(path)
-    yield ro
-    ro.close()
+from ric.sql_tool import check_query, run_query
 
 
 def _run(con, sql, row_limit=200, timeout_s=5.0):

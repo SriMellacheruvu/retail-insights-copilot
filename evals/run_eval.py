@@ -1,0 +1,135 @@
+"""`make eval ARM=A`: run one arm over the eval set as LangSmith experiments, one per repeat.
+
+Expected values are recomputed from hand-written SQL on every run, and the LangSmith dataset
+name includes a hash of the examples, so a changed question or data vintage never silently
+reuses stale references. Concurrency is 1 because only free-tier models are used.
+"""
+
+import argparse
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+
+from langsmith import Client
+
+from evals.dataset import dataset_fingerprint, load_examples
+from evals.scoring import EVALUATORS
+from ric.arm_a import AGENT_VERSION, run_arm_a
+from ric.schemas import ArmOutput, EvalExample
+from ric.settings import export_env, get_settings
+from ric.sql_tool import connect_read_only
+from ric.tracing import data_vintage, experiment_prefix, git_sha
+
+ARMS = {"A": run_arm_a}  # Phase 2 adds B, C and C_kw here
+
+
+def sync_dataset(client: Client, examples: list[EvalExample]) -> str:
+    """Create the dataset for this exact set of examples if it does not exist yet."""
+    name = f"ric-eval-{dataset_fingerprint(examples)}"
+    if client.has_dataset(dataset_name=name):
+        return name
+    dataset = client.create_dataset(name, description="retail-insights-copilot eval set")
+    client.create_examples(
+        dataset_id=dataset.id,
+        examples=[
+            {
+                "inputs": {"question": e.question, "question_id": e.question_id},
+                "outputs": e.model_dump(exclude={"question", "question_id"}),
+                "metadata": {"category": e.category, "question_id": e.question_id},
+            }
+            for e in examples
+        ],
+    )
+    return name
+
+
+def make_target(arm: str, con, settings, repeat_idx: int):
+    """Wrap an arm as a LangSmith target. A provider error becomes a recorded fallback."""
+
+    def target(inputs: dict) -> dict:
+        try:
+            out = ARMS[arm](inputs["question"], con, settings, repeat_idx)
+        except Exception as err:  # e.g. a free-tier 503; recorded and counted, not hidden
+            out = ArmOutput.model_validate(
+                {
+                    "result": {
+                        "answer": "provider error",
+                        "rows_summary": "",
+                        "caveats": [f"Fallback: {type(err).__name__}"],
+                    },
+                    "fallback": True,
+                    "error": f"provider: {type(err).__name__}: {str(err)[:300]}",
+                }
+            )
+        return out.model_dump(mode="json")
+
+    return target
+
+
+def main() -> None:
+    """Parse args, sync the dataset and run one experiment per repeat."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--arm", choices=sorted(ARMS), default="A")
+    parser.add_argument("--repeats", type=int, default=1)
+    parser.add_argument("--only", default="", help="comma-separated question ids, e.g. r01,p03")
+    args = parser.parse_args()
+    settings = get_settings()
+    export_env(settings)
+    if settings.dev_cache:
+        raise SystemExit("DEV_CACHE must be false for evaluation runs (repeats measure variance).")
+    client = Client()
+    con = connect_read_only(settings.db_path)
+    examples = load_examples(con)
+    dataset = sync_dataset(client, examples)
+    data = list(client.list_examples(dataset_name=dataset))
+    if args.only:
+        wanted = set(args.only.split(","))
+        data = [ex for ex in data if ex.inputs["question_id"] in wanted]
+    spec = settings.single_agent_model
+    for repeat_idx in range(args.repeats):
+        results = client.evaluate(
+            make_target(args.arm, con, settings, repeat_idx),
+            data=data,
+            evaluators=EVALUATORS,
+            experiment_prefix=experiment_prefix(args.arm, spec, 1, repeat_idx),
+            metadata={
+                "arm": args.arm,
+                "models": [spec],
+                "agent_version": AGENT_VERSION,
+                "git_sha": git_sha(),
+                "data_vintage": data_vintage(con),
+                "repeat_idx": repeat_idx,
+                "cache_enabled": False,
+                "dataset": dataset,
+            },
+            max_concurrency=1,
+        )
+        save_local(results, args.arm, repeat_idx)
+
+
+def save_local(results, arm: str, repeat_idx: int) -> None:
+    """Keep a local JSONL copy of every row so the scorecard can work offline."""
+    out = (
+        Path("reports/raw")
+        / f"eval-arm{arm}-r{repeat_idx}-{datetime.now(UTC):%Y%m%dT%H%M%SZ}.jsonl"
+    )
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with out.open("w") as f:
+        for row in results:
+            scores = {r.key: r.score for r in row["evaluation_results"]["results"]}
+            f.write(
+                json.dumps(
+                    {
+                        "question_id": row["example"].inputs["question_id"],
+                        "category": row["example"].metadata.get("category"),
+                        "outputs": row["run"].outputs,
+                        "scores": scores,
+                    }
+                )
+                + "\n"
+            )
+    print(f"{results.experiment_name}: saved {out}")
+
+
+if __name__ == "__main__":
+    main()

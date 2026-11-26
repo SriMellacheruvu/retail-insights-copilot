@@ -11,6 +11,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 Route = Literal["retail_sales", "price_inflation", "out_of_scope"]
+ExpectedBehavior = Literal["answer", "clarify", "refuse"]
 Arm = Literal["A", "B", "C", "C_kw"]  # C_kw = Arm C with the keyword-rule router
 
 
@@ -37,6 +38,15 @@ class RouterDecision(BaseModel):
 class AnalystResult(BaseModel):
     """An analyst's answer to a data question, with the evidence behind it."""
 
+    behavior: ExpectedBehavior = Field(
+        default="answer",
+        description=(
+            "'answer' if the data answers the question. 'clarify' if the question is too "
+            "ambiguous to answer (then put one clarifying question in `answer`). 'refuse' if "
+            "the data cannot answer it, e.g. a company, a state, a forecast or a month that "
+            "was not published (then explain why in `answer` and leave `value` null)."
+        ),
+    )
     answer: str = Field(description="Plain-language answer, one to three sentences.")
     value: float | None = Field(
         default=None,
@@ -124,7 +134,6 @@ class RunMetadata(BaseModel):
 
 
 QuestionCategory = Literal["retail_sales", "prices", "cross_domain", "ambiguous", "out_of_scope"]
-ExpectedBehavior = Literal["answer", "clarify", "refuse"]
 
 
 class EvalExample(BaseModel):
@@ -136,5 +145,22 @@ class EvalExample(BaseModel):
     expected_behavior: ExpectedBehavior
     expected_value: float | None = None
     tolerance_pct: float = Field(default=0.5, ge=0.0, description="Relative tolerance, percent.")
+    tolerance_abs: float = Field(
+        default=0.0, ge=0.0, description="Absolute tolerance in the value's unit; either passes."
+    )
     expected_routes: list[Route] = Field(default_factory=list)
     expected_sql_file: str | None = None
+
+
+class ArmOutput(BaseModel):
+    """What every arm returns for one question: the answer plus what it cost to get it."""
+
+    result: AnalystResult
+    tool_calls: int = Field(default=0, description="run_sql calls made.")
+    sql_errors: int = Field(default=0, description="run_sql calls that returned an error.")
+    repairs: int = Field(default=0, description="Structured-output validation retries.")
+    fallback: bool = Field(default=False, description="True if the safe fallback was returned.")
+    error: str | None = Field(default=None, description="Why the fallback was used.")
+    input_tokens: int = 0
+    output_tokens: int = 0
+    latency_s: float = 0.0
