@@ -1,0 +1,140 @@
+"""Pydantic models for every boundary: agent outputs, tool I/O, run metadata, eval rows.
+
+Field descriptions are not just documentation: they are sent to the model as part of the
+structured-output schema, so write them as instructions.
+
+Graph state TypedDicts for the multi-agent arms are added here in Phase 2, when they exist.
+"""
+
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+Route = Literal["retail_sales", "price_inflation", "out_of_scope"]
+Arm = Literal["A", "B", "C", "C_kw"]  # C_kw = Arm C with the keyword-rule router
+
+
+# --- Agent outputs -------------------------------------------------------------------------
+
+
+class RouterDecision(BaseModel):
+    """Which specialist(s) should answer the question."""
+
+    routes: list[Route] = Field(
+        min_length=1,
+        description=(
+            "Specialists needed. 'retail_sales' for Census retail sales questions, "
+            "'price_inflation' for CPI or average-price questions, both for questions that "
+            "combine them, or only 'out_of_scope' if the data cannot answer it."
+        ),
+    )
+    confidence: float = Field(
+        ge=0.0, le=1.0, description="How sure you are about the routes, from 0 to 1."
+    )
+    rationale: str = Field(description="One sentence explaining the choice.")
+
+
+class AnalystResult(BaseModel):
+    """An analyst's answer to a data question, with the evidence behind it."""
+
+    answer: str = Field(description="Plain-language answer, one to three sentences.")
+    value: float | None = Field(
+        default=None,
+        description=(
+            "The single headline number that answers the question, as a plain number "
+            "(e.g. 4.2 for 4.2%). Null if the question has no single numeric answer."
+        ),
+    )
+    unit: str | None = Field(
+        default=None,
+        description="Unit of `value`, e.g. 'percent', 'millions of dollars', 'index'.",
+    )
+    sql: str | None = Field(default=None, description="The final SQL query the answer is based on.")
+    rows_summary: str = Field(description="Short summary of the rows the query returned.")
+    assumptions: list[str] = Field(
+        default_factory=list, description="Assumptions made, e.g. which month or series."
+    )
+    caveats: list[str] = Field(
+        default_factory=list, description="Limits of the answer the reader should know about."
+    )
+
+
+class ValidatorVerdict(BaseModel):
+    """A check of whether an analyst result actually answers the question correctly."""
+
+    passed: bool = Field(description="True only if the answer is supported by the SQL and rows.")
+    issues: list[str] = Field(
+        default_factory=list, description="Specific problems found. Empty if passed."
+    )
+
+
+class SynthesizerResult(BaseModel):
+    """A combined answer built from several specialists' results."""
+
+    answer: str = Field(description="Plain-language answer combining the specialist results.")
+    value: float | None = Field(
+        default=None, description="The single headline number, or null if there is none."
+    )
+    unit: str | None = Field(default=None, description="Unit of `value`.")
+    routes_used: list[Route] = Field(description="Which specialists' results were combined.")
+    caveats: list[str] = Field(default_factory=list, description="Limits of the combined answer.")
+
+
+class ClarifyingQuestion(BaseModel):
+    """Asked instead of answering when the question is too ambiguous to answer safely."""
+
+    question: str = Field(description="One short question to the user.")
+    options: list[str] = Field(
+        default_factory=list, description="Up to four likely interpretations to choose from."
+    )
+
+
+# --- Tool I/O ------------------------------------------------------------------------------
+
+
+class SqlQueryArgs(BaseModel):
+    """Arguments for the read-only SQL tool."""
+
+    query: str = Field(description="One DuckDB SELECT statement over the allowed tables.")
+    purpose: str = Field(description="What this query is meant to find out, in a few words.")
+
+
+class SqlQueryResult(BaseModel):
+    """What the SQL tool returns. On failure, `error` is set and rows are empty."""
+
+    columns: list[str] = Field(default_factory=list)
+    rows: list[list[Any]] = Field(default_factory=list)
+    row_count: int = 0
+    truncated: bool = Field(default=False, description="True if rows were cut at the row limit.")
+    error: str | None = Field(default=None, description="Why the query was rejected or failed.")
+
+
+# --- Run metadata and eval data ------------------------------------------------------------
+
+
+class RunMetadata(BaseModel):
+    """Attached to every traced run so results can be sliced by agent, model and arm."""
+
+    agent_name: str
+    agent_version: str
+    model: str
+    provider: str
+    arm: Arm
+    git_sha: str
+
+
+QuestionCategory = Literal["retail_sales", "prices", "cross_domain", "ambiguous", "out_of_scope"]
+ExpectedBehavior = Literal["answer", "clarify", "refuse"]
+
+
+class EvalExample(BaseModel):
+    """One row of the eval dataset. Expected values come from hand-written SQL only."""
+
+    question_id: str
+    question: str
+    category: QuestionCategory
+    expected_behavior: ExpectedBehavior
+    expected_value: float | None = None
+    tolerance_pct: float = Field(default=0.5, ge=0.0, description="Relative tolerance, percent.")
+    expected_routes: list[Route] = Field(default_factory=list)
+    expected_sql_file: str | None = None
