@@ -19,6 +19,9 @@ class Settings(BaseSettings):
     judge_model: str = "google_genai:gemini-flash-latest"
 
     db_path: Path = Path("data/retail.duckdb")
+    raw_dir: Path = Path("data/raw")
+    # Optional. Without it BLS allows 25 requests/day; ingest needs 2 and caches the responses.
+    bls_api_key: str | None = None
     langsmith_project: str = "retail-insights-copilot"
 
     dev_cache: bool = Field(default=False, description="Dev-only; forced off for evals.")

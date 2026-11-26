@@ -20,9 +20,9 @@ See `docs/data-sources.md` for series IDs, terms and the data vintage used.
 
 ## Quick start
 ```bash
-cp .env.example .env      # add keys
+cp .env.example .env      # add model + LangSmith keys (data sources need none)
 make install
-make ingest               # downloads public data into data/retail.duckdb
+make ingest               # downloads public data into data/retail.duckdb (cached in data/raw/)
 make ask Q="How did grocery store sales change year over year?"
 make eval ARM=A
 make test                 # no API keys needed
