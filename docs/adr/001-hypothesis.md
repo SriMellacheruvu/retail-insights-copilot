@@ -1,0 +1,77 @@
+# ADR 001: Hypothesis and decision rule
+
+- **Status:** Proposed. The thresholds below are drafts for the project owner to accept or
+  change. No arm comparison may run until this is marked Accepted and committed.
+- **Date:** 2026-11-26
+
+## Context
+
+The project asks whether multi-agent orchestration answers retail-analytics questions better
+than one well-prompted agent, and at what cost and latency. All arms share the same data
+(`data/retail.duckdb`), the same `run_sql` tool, the same semantic-layer text, the same
+free-tier models and the same eval set. They differ only in orchestration:
+
+| Arm | Design |
+|---|---|
+| A | Single agent with `run_sql` (the baseline). |
+| B | Sequential pipeline: analyst, then validator, with one repair pass if the validator fails it. |
+| C | LLM router, then `Send` fan-out to retail-sales and price specialists, then synthesizer. |
+| C_kw | Arm C with a keyword-rule router, to separate routing quality from specialization. |
+
+To guard against forking paths, the decision rule is written down before any result is seen.
+
+## Hypothesis
+
+**H1.** Arm C beats Arm A on accuracy for **cross-domain** questions, those that need both
+Census sales and BLS prices, because specialists with narrower prompts make fewer
+data-selection errors.
+
+**H0, written as the expected default.** On single-domain questions, A matches C within
+noise, and C costs more tokens and latency.
+
+## Metrics
+
+- **Accuracy (primary):** the share of `answer` questions whose `value` is within
+  `tolerance_pct` of the expected value. Expected values come from hand-written SQL.
+- **Behaviour accuracy:** for `clarify` and `refuse` questions, whether the arm clarified or
+  refused.
+- **Routing accuracy, Arm C only:** exact match of routes to `expected_routes`.
+- **Cost:** input and output tokens per question. Free tier means no dollar cost, so tokens
+  stand in for it.
+- **Latency:** wall-clock seconds per question, median and p90. Rate-limiter wait is reported
+  separately so pacing is not counted as model time.
+- **Reliability:** structured-output repairs and fallbacks per 100 questions.
+
+## Design, sized for free-tier quotas
+
+- **Eval set:** about 40 questions. Roughly 12 retail_sales, 12 prices, 10 cross_domain,
+  3 ambiguous and 3 out_of_scope.
+- **Repeats:** 3 per arm, with the dev cache off.
+- **Uncertainty:** paired by question across arms, with a bootstrap 95% confidence interval
+  on the accuracy difference.
+- **Models:** the same model for every role in every arm, so the comparison is about
+  orchestration rather than model mix. This is `gemini-flash-lite-latest` per
+  `docs/models.md`, with its exact version recorded in run metadata.
+
+## Decision rule (draft thresholds)
+
+**Multi-agent is worth it** only if all three hold:
+1. C minus A accuracy on cross-domain questions is at least **+10 percentage points**, and the
+   95% confidence interval excludes 0.
+2. Overall accuracy for C is no worse than A by more than **2 points**.
+3. C uses at most **2.5x** A's median tokens per question.
+
+**Multi-agent is not worth it** if 1 fails, or if 1 holds but 3 fails, meaning the gain costs
+too much. "Tie" is reported when the confidence interval includes 0.
+
+**Interpreting the other arms:**
+- If C_kw is about equal to C, the LLM router adds nothing over rules.
+- If C_kw is clearly below C, routing quality matters.
+- If B beats A, validation helps independently of routing.
+
+## Consequences
+
+- Results apply only to the models tested and to this data. They are not a general claim
+  about multi-agent systems.
+- Changing a threshold after seeing results requires a new ADR that explains why. The original
+  rule is still reported.
