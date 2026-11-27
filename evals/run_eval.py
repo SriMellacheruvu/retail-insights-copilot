@@ -35,7 +35,11 @@ def sync_dataset(client: Client, examples: list[EvalExample]) -> str:
             {
                 "inputs": {"question": e.question, "question_id": e.question_id},
                 "outputs": e.model_dump(exclude={"question", "question_id"}),
-                "metadata": {"category": e.category, "question_id": e.question_id},
+                "metadata": {
+                    "category": e.category,
+                    "tier": e.tier,
+                    "question_id": e.question_id,
+                },
             }
             for e in examples
         ],
@@ -66,12 +70,23 @@ def make_target(arm: str, con, settings, repeat_idx: int):
     return target
 
 
+def select(data: list, only: str, tier: str) -> list:
+    """Filter LangSmith examples by question ids and/or tier."""
+    if only:
+        wanted = set(only.split(","))
+        data = [ex for ex in data if ex.inputs["question_id"] in wanted]
+    if tier != "all":  # a whole tier is a complete result, so it is still saved as "eval-"
+        data = [ex for ex in data if ex.metadata.get("tier", "base") == tier]
+    return data
+
+
 def main() -> None:
     """Parse args, sync the dataset and run one experiment per repeat."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--arm", choices=sorted(ARMS), default="A")
     parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--only", default="", help="comma-separated question ids, e.g. r01,p03")
+    parser.add_argument("--tier", choices=["all", "base", "hard"], default="all")
     args = parser.parse_args()
     settings = get_settings()
     export_env(settings)
@@ -81,10 +96,7 @@ def main() -> None:
     con = connect_read_only(settings.db_path)
     examples = load_examples(con)
     dataset = sync_dataset(client, examples)
-    data = list(client.list_examples(dataset_name=dataset))
-    if args.only:
-        wanted = set(args.only.split(","))
-        data = [ex for ex in data if ex.inputs["question_id"] in wanted]
+    data = select(list(client.list_examples(dataset_name=dataset)), args.only, args.tier)
     spec = settings.single_agent_model
     for repeat_idx in range(args.repeats):
         results = client.evaluate(
@@ -101,6 +113,7 @@ def main() -> None:
                 "repeat_idx": repeat_idx,
                 "cache_enabled": False,
                 "dataset": dataset,
+                "tier": args.tier,
             },
             max_concurrency=1,
         )
@@ -121,6 +134,7 @@ def save_local(results, kind: str, arm: str, repeat_idx: int) -> None:
                     {
                         "question_id": row["example"].inputs["question_id"],
                         "category": row["example"].metadata.get("category"),
+                        "tier": row["example"].metadata.get("tier", "base"),
                         "outputs": row["run"].outputs,
                         "scores": scores,
                     }

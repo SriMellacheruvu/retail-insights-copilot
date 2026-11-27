@@ -19,7 +19,7 @@ def test_ids_unique_and_mix_matches_adr():
     ids = [q["id"] for q in QUESTIONS]
     assert len(ids) == len(set(ids))
     # ADR 001 design: ~12 retail, ~12 prices, ~10 cross-domain, 3 ambiguous, 3 out of scope.
-    counts = Counter(q["category"] for q in QUESTIONS)
+    counts = Counter(q["category"] for q in QUESTIONS if q.get("tier", "base") == "base")
     assert counts == {
         "retail_sales": 12,
         "prices": 12,
@@ -27,6 +27,34 @@ def test_ids_unique_and_mix_matches_adr():
         "ambiguous": 3,
         "out_of_scope": 3,
     }
+
+
+def test_hard_tier_mix():
+    hard = [q for q in QUESTIONS if q.get("tier") == "hard"]
+    assert all(q["id"].startswith("h") for q in hard)
+    counts = Counter((q["category"], q.get("behavior", "answer")) for q in hard)
+    assert counts == {
+        ("retail_sales", "answer"): 6,
+        ("retail_sales", "refuse"): 2,
+        ("prices", "answer"): 6,
+        ("prices", "refuse"): 1,
+        ("cross_domain", "answer"): 5,
+        ("cross_domain", "refuse"): 1,
+    }
+
+
+def test_scorecard_splits_tiers_and_reads_untiered_rows():
+    from scripts.scorecard import summarize
+
+    def row(tier, score):
+        out = {"error": None, "input_tokens": 1, "output_tokens": 1, "latency_s": 1.0}
+        out |= {"fallback": False, "repairs": 0}
+        scores = {"value_correct": score, "behavior_correct": 1}
+        return {"category": "prices", "outputs": out, "scores": scores} | tier
+
+    lines = summarize([row({}, 1), row({"tier": "hard"}, 0)])
+    assert "| base | prices | 100% (n=1) | 100% (n=1) |" in lines
+    assert "| hard | prices | 0% (n=1) | 100% (n=1) |" in lines
 
 
 def test_every_answer_question_has_guarded_sql_and_no_orphans():

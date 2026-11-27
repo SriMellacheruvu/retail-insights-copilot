@@ -44,8 +44,15 @@ noise, and C costs more tokens and latency.
 
 ## Design, sized for free-tier quotas
 
-- **Eval set:** about 40 questions. Roughly 12 retail_sales, 12 prices, 10 cross_domain,
-  3 ambiguous and 3 out_of_scope.
+- **Eval set:** two tiers in `evals/questions.yaml`.
+  - **Base (40):** roughly 12 retail_sales, 12 prices, 10 cross_domain, 3 ambiguous and
+    3 out_of_scope. Each question names the exact measure, month and adjustment.
+  - **Hard (21):** 8 retail_sales, 7 prices and 6 cross_domain, 4 of which should be refused.
+    They leave more to the agent: resolving "latest", choosing among series, multi-step
+    aggregation, and traps such as suppressed cells, unpublished series, data gaps and
+    duplicated NAICS rows.
+  - **Why two tiers:** Arm A scored 100% on the base tier in its first run (2026-11-26). At
+    that ceiling no arm can show a gain, so rule 1 below could only fail.
 - **Repeats:** 3 per arm, with the dev cache off.
 - **Uncertainty:** paired by question across arms, with a bootstrap 95% confidence interval
   on the accuracy difference.
@@ -60,6 +67,9 @@ noise, and C costs more tokens and latency.
    95% confidence interval excludes 0.
 2. Overall accuracy for C is no worse than A by more than **2 points**.
 3. C uses at most **2.5x** A's median tokens per question.
+
+**Open before acceptance:** which tier rules 1 and 2 are scored on. The options are hard
+only, or base and hard pooled. The base tier alone cannot show a gain (see Design).
 
 **Multi-agent is not worth it** if 1 fails, or if 1 holds but 3 fails, meaning the gain costs
 too much. "Tie" is reported when the confidence interval includes 0.

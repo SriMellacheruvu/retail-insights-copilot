@@ -134,6 +134,7 @@ class RunMetadata(BaseModel):
 
 
 QuestionCategory = Literal["retail_sales", "prices", "cross_domain", "ambiguous", "out_of_scope"]
+Tier = Literal["base", "hard"]
 
 
 class EvalExample(BaseModel):
@@ -142,6 +143,9 @@ class EvalExample(BaseModel):
     question_id: str
     question: str
     category: QuestionCategory
+    tier: Tier = Field(
+        default="base", description="'hard' questions leave resolution and traps to the agent."
+    )
     expected_behavior: ExpectedBehavior
     expected_value: float | None = None
     tolerance_pct: float = Field(default=0.5, ge=0.0, description="Relative tolerance, percent.")

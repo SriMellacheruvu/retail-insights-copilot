@@ -20,7 +20,8 @@ conventions.
 
 ## Evaluation runs
 
-`make eval ARM=A` runs one LangSmith experiment per repeat over a dataset named
+`make eval ARM=A [TIER=base|hard] [REPEATS=n]` runs one LangSmith experiment per repeat
+over a dataset named
 `ric-eval-<hash>`. The hash covers the questions, the expected values and the tolerances,
 so a new data vintage or a changed question creates a new dataset rather than reusing stale
 references. The run records these feedback keys per question:
@@ -32,7 +33,8 @@ references. The run records these feedback keys per question:
 - `latency_s`.
 
 A local copy of each experiment goes to `reports/raw/eval-arm<X>-r<i>-<time>.jsonl`, which
-is not committed. `make scorecard` summarizes those files offline. Provider errors, such as
+is not committed. `make scorecard` summarizes those files offline, with accuracy split by
+tier and category. Provider errors, such as
 free-tier 503s, appear in the scorecard as their own count, so they are not mistaken for
 wrong answers.
 

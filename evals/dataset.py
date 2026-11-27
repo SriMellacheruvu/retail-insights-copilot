@@ -28,6 +28,7 @@ def _to_example(con: duckdb.DuckDBPyConnection, raw: dict, defaults: dict) -> Ev
         "question_id": raw["id"],
         "question": raw["question"],
         "category": raw["category"],
+        "tier": raw.get("tier", "base"),
         "expected_behavior": behavior,
         "expected_routes": raw.get("routes", []),
     }

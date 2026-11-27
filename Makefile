@@ -1,6 +1,8 @@
 .PHONY: install ingest ask eval scorecard smoke test lint
 
 ARM ?= A
+TIER ?= all
+REPEATS ?= 1
 Q ?= What were grocery store sales in the latest month?
 
 install:
@@ -13,7 +15,7 @@ ask:
 	uv run python -m ric.ask "$(Q)"
 
 eval:
-	uv run python -m evals.run_eval --arm $(ARM)
+	uv run python -m evals.run_eval --arm $(ARM) --tier $(TIER) --repeats $(REPEATS)
 
 scorecard:
 	uv run python -m scripts.scorecard

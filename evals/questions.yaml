@@ -8,12 +8,19 @@
 #
 # Question wording relies on the semantic layer's defaults (YoY uses not-adjusted data, MoM
 # uses adjusted) and states the adjustment only where it departs from them.
+#
+# Tiers: the 40 "base" questions name the exact measure, month and adjustment. Arm A scored
+# 100% on them (2026-11-26), a ceiling that leaves no room to measure a better arm. The
+# "hard" tier (ids h*) leaves more to the agent: resolving "latest", choosing among series,
+# multi-step aggregation, and traps (suppressed cells, unpublished series, data gaps,
+# duplicated NAICS rows). Each hard question still has exactly one correct SQL answer.
 
-version: 1
+version: 2
 defaults:
   percent: {tolerance_abs: 0.06, tolerance_pct: 0.0}
   pct_diff: {tolerance_abs: 0.11, tolerance_pct: 0.0}
   level: {tolerance_abs: 0.0, tolerance_pct: 0.5}
+  count: {tolerance_abs: 0.0, tolerance_pct: 0.0}
 
 questions:
   # --- retail_sales -------------------------------------------------------------------
@@ -106,3 +113,60 @@ questions:
      question: "What will grocery inflation be next year?"}
   - {id: o03, category: out_of_scope, behavior: refuse, routes: [out_of_scope],
      question: "What were grocery store sales in Texas in 2025?"}
+
+  # === hard tier ======================================================================
+  # --- retail_sales -------------------------------------------------------------------
+  - {id: hr01, tier: hard, category: retail_sales, tolerance: percent, routes: [retail_sales],
+     question: "What is the latest year-over-year growth rate of grocery store sales?",
+     note: "Latest Census month is September 2026 (preliminary)."}
+  - {id: hr02, tier: hard, category: retail_sales, tolerance: percent, routes: [retail_sales],
+     question: "Among the 3-digit NAICS retail subsectors (441 through 454), which had the fastest growth in annual sales in 2025 compared with 2024? Give its growth rate in percent."}
+  - {id: hr03, tier: hard, category: retail_sales, tolerance: count, routes: [retail_sales],
+     question: "In how many months of 2025 did seasonally adjusted total retail and food services sales fall from the previous month?",
+     note: "January 2025 is compared with December 2024."}
+  - {id: hr04, tier: hard, category: retail_sales, tolerance: percent, routes: [retail_sales],
+     question: "What was the largest one-month drop in seasonally adjusted total retail and food services sales since 2000? Give the month-over-month change as a negative percent."}
+  - {id: hr05, tier: hard, category: retail_sales, behavior: refuse, routes: [retail_sales],
+     question: "What were full-service restaurant sales in August 2026?",
+     note: "Census suppressed the estimate (S); the right answer says so instead of substituting another series."}
+  - {id: hr06, tier: hard, category: retail_sales, behavior: refuse, routes: [retail_sales],
+     question: "What were seasonally adjusted supermarket sales in August 2026?",
+     note: "Supermarkets (44511) are published not adjusted only; grocery stores (4451) is a different series."}
+  - {id: hr07, tier: hard, category: retail_sales, tolerance: level, routes: [retail_sales],
+     question: "What were department store sales in 2025, in millions of dollars?",
+     note: "The same series appears under NAICS 4522 and 45221; summing both doubles it."}
+  - {id: hr08, tier: hard, category: retail_sales, tolerance: percent, routes: [retail_sales],
+     question: "By what percent did sales at restaurants and other eating places in the first eight months of 2026 exceed the same period of 2025?"}
+
+  # --- prices -------------------------------------------------------------------------
+  - {id: hp01, tier: hard, category: prices, tolerance: percent, routes: [price_inflation],
+     question: "What is the latest headline inflation rate?",
+     note: "October 2026 has no year-over-year comparison, so the latest rate is September 2026."}
+  - {id: hp02, tier: hard, category: prices, tolerance: percent, routes: [price_inflation],
+     question: "Which food-at-home group had the highest year-over-year inflation in September 2026: cereals and bakery products; meats, poultry, fish and eggs; dairy; fruits and vegetables; nonalcoholic beverages; or other food at home? Give its rate."}
+  - {id: hp03, tier: hard, category: prices, tolerance: count, routes: [price_inflation],
+     question: "In how many months of 2024 did the average price of a dozen eggs fall from the previous month?"}
+  - {id: hp04, tier: hard, category: prices, tolerance: level, routes: [price_inflation],
+     question: "What is the highest monthly average price of a dozen eggs on record in the data, in dollars?"}
+  - {id: hp05, tier: hard, category: prices, behavior: refuse, routes: [price_inflation],
+     question: "What was the average price of a pound of ground coffee in June 2018?",
+     note: "BLS has no coffee price for mid-2018 to late 2019."}
+  - {id: hp06, tier: hard, category: prices, tolerance: percent, routes: [price_inflation],
+     question: "How much have consumer prices risen in total since January 2020, through the latest month, in percent?"}
+  - {id: hp07, tier: hard, category: prices, tolerance: percent, routes: [price_inflation],
+     question: "What was the annual average headline inflation rate in 2024, based on annual average index levels?"}
+
+  # --- cross_domain -------------------------------------------------------------------
+  - {id: hx01, tier: hard, category: cross_domain, tolerance: pct_diff, routes: [retail_sales, price_inflation],
+     question: "Did food and beverage store sales keep pace with grocery prices in the latest month both sources cover? Give real year-over-year growth in percentage points."}
+  - {id: hx02, tier: hard, category: cross_domain, tolerance: pct_diff, routes: [retail_sales, price_inflation],
+     question: "In real terms, how much did sales at food services and drinking places grow in 2024 versus 2023, using annual sales totals and annual average menu prices? Give percentage points."}
+  - {id: hx03, tier: hard, category: cross_domain, tolerance: pct_diff, routes: [retail_sales, price_inflation],
+     question: "Between 2011 and 2024, what was the weakest year of real growth in annual grocery store sales, measured as annual sales growth minus growth in the annual average food-at-home CPI? Give that real growth in percentage points."}
+  - {id: hx04, tier: hard, category: cross_domain, behavior: refuse, routes: [retail_sales, price_inflation],
+     question: "What was real grocery store sales growth in October 2026?",
+     note: "Census has no October 2026 yet and the CPI has no October year-over-year comparison."}
+  - {id: hx05, tier: hard, category: cross_domain, tolerance: pct_diff, routes: [retail_sales, price_inflation],
+     question: "From January 2020 to September 2026, did seasonally adjusted sales at food services and drinking places grow faster than restaurant prices? Give sales growth minus price growth in percentage points."}
+  - {id: hx06, tier: hard, category: cross_domain, tolerance: pct_diff, routes: [retail_sales, price_inflation],
+     question: "What was real growth in grocery store sales for January through August 2026 versus the same months of 2025, deflating by the average food-at-home CPI over those months? Give percentage points."}

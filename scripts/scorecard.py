@@ -1,4 +1,4 @@
-"""`make scorecard`: summarize saved eval runs (reports/raw/eval-*.jsonl) per arm and category.
+"""`make scorecard`: summarize saved eval runs (reports/raw/eval-*.jsonl) per arm, tier, category.
 
 Reads the local copies the eval runner writes, so it works offline. Infra failures (provider
 errors on the free tier) are counted separately so they are not mistaken for wrong answers.
@@ -11,6 +11,7 @@ from pathlib import Path
 
 RAW_DIR = Path("reports/raw")
 CATEGORIES = ["retail_sales", "prices", "cross_domain", "ambiguous", "out_of_scope"]
+TIERS = ["base", "hard"]
 
 
 def load_rows(raw_dir: Path = RAW_DIR) -> dict[str, list[dict]]:
@@ -45,16 +46,24 @@ def summarize(rows: list[dict]) -> list[str]:
         f"- tokens/question: median {statistics.median(tokens):,.0f}",
         f"- latency: median {statistics.median(latency):.1f}s, p90 {_p90(latency):.1f}s",
         "",
-        "| category | value acc | behavior acc |",
-        "|---|---|---|",
+        "| tier | category | value acc | behavior acc |",
+        "|---|---|---|---|",
     ]
-    for cat in CATEGORIES:
-        sub = [r for r in rows if r["category"] == cat]
-        lines.append(
-            f"| {cat} | {_mean([r['scores'].get('value_correct') for r in sub])} | "
-            f"{_mean([r['scores'].get('behavior_correct') for r in sub])} |"
-        )
+    for tier in TIERS:
+        # Rows saved before tiers existed have no "tier" key; they are all base questions.
+        in_tier = [r for r in rows if r.get("tier", "base") == tier]
+        for cat in ["all", *CATEGORIES]:
+            sub = [r for r in in_tier if cat in ("all", r["category"])]
+            if sub:
+                lines.append(f"| {tier} | {cat} | {_accuracy(sub)} |")
     return lines
+
+
+def _accuracy(rows: list[dict]) -> str:
+    """Value and behavior accuracy cells for one table row."""
+    value = _mean([r["scores"].get("value_correct") for r in rows])
+    behavior = _mean([r["scores"].get("behavior_correct") for r in rows])
+    return f"{value} | {behavior}"
 
 
 def main() -> None:
