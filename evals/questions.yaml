@@ -14,8 +14,14 @@
 # "hard" tier (ids h*) leaves more to the agent: resolving "latest", choosing among series,
 # multi-step aggregation, and traps (suppressed cells, unpublished series, data gaps,
 # duplicated NAICS rows). Each hard question still has exactly one correct SQL answer.
+#
+# The "holdout" tier (ids ho*) is for final runs only. Arm A's a2 prompt and guardrails were
+# written after seeing hard-tier failures, so hard-tier scores are optimistic. Holdout
+# questions test the same skills on different series and months. They are never used to
+# tune prompts, examples or guardrails: the runner skips them unless `--final` is passed,
+# and nobody reads their per-question results before the final arm comparison.
 
-version: 2
+version: 3
 defaults:
   percent: {tolerance_abs: 0.06, tolerance_pct: 0.0}
   pct_diff: {tolerance_abs: 0.11, tolerance_pct: 0.0}
@@ -170,3 +176,40 @@ questions:
      question: "From January 2020 to September 2026, did seasonally adjusted sales at food services and drinking places grow faster than restaurant prices? Give sales growth minus price growth in percentage points."}
   - {id: hx06, tier: hard, category: cross_domain, tolerance: pct_diff, routes: [retail_sales, price_inflation],
      question: "What was real growth in grocery store sales for January through August 2026 versus the same months of 2025, deflating by the average food-at-home CPI over those months? Give percentage points."}
+
+  # === holdout tier (final runs only; do not tune on these) ===========================
+  # --- retail_sales -------------------------------------------------------------------
+  - {id: ho01, tier: holdout, category: retail_sales, tolerance: percent, routes: [retail_sales],
+     question: "What is the latest month-over-month change in sales at building material and garden equipment dealers, in percent?"}
+  - {id: ho02, tier: holdout, category: retail_sales, tolerance: count, routes: [retail_sales],
+     question: "In how many months of 2024 did seasonally adjusted grocery store sales rise from the previous month?"}
+  - {id: ho03, tier: holdout, category: retail_sales, tolerance: level, routes: [retail_sales],
+     question: "What was the highest monthly sales figure for nonstore retailers in 2025 (not seasonally adjusted), in millions of dollars?"}
+  - {id: ho04, tier: holdout, category: retail_sales, behavior: refuse, routes: [retail_sales],
+     question: "What were seasonally adjusted jewelry store sales in July 2026?"}
+  - {id: ho05, tier: holdout, category: retail_sales, tolerance: percent, routes: [retail_sales],
+     question: "What share of 2025 total retail and food services sales came from food services and drinking places, in percent?"}
+
+  # --- prices -------------------------------------------------------------------------
+  - {id: ho06, tier: holdout, category: prices, tolerance: level, routes: [price_inflation],
+     question: "What is the latest average price per pound of a whole fresh chicken?"}
+  - {id: ho07, tier: holdout, category: prices, tolerance: percent, routes: [price_inflation],
+     question: "What is the latest 12-month percent change in the average price of white bread?"}
+  - {id: ho08, tier: holdout, category: prices, tolerance: percent, routes: [price_inflation],
+     question: "What was the lowest monthly year-over-year headline inflation rate during 2023?"}
+  - {id: ho09, tier: holdout, category: prices, behavior: refuse, routes: [price_inflation],
+     question: "By what percent did the average price of bananas change from October 2025 to October 2026?"}
+  - {id: ho10, tier: holdout, category: ambiguous, behavior: clarify, routes: [],
+     question: "Has it gotten more expensive?"}
+
+  # --- cross_domain -------------------------------------------------------------------
+  - {id: ho11, tier: holdout, category: cross_domain, tolerance: pct_diff, routes: [retail_sales, price_inflation],
+     question: "What was approximate real year-over-year growth in sales at food services and drinking places in July 2026, after food-away-from-home inflation?"}
+  - {id: ho12, tier: holdout, category: cross_domain, tolerance: pct_diff, routes: [retail_sales, price_inflation],
+     question: "In real terms, how much did total retail and food services sales grow in 2023 versus 2022, using annual totals and annual average headline CPI? Give percentage points."}
+  - {id: ho13, tier: holdout, category: cross_domain, tolerance: pct_diff, routes: [retail_sales, price_inflation],
+     question: "From January 2022 to September 2026, how much faster or slower did seasonally adjusted gasoline station sales grow than the average price of gasoline? Give percentage points."}
+  - {id: ho14, tier: holdout, category: cross_domain, tolerance: pct_diff, routes: [retail_sales, price_inflation],
+     question: "In the latest month both sources cover, by how many percentage points did year-over-year nonstore retailer sales growth exceed headline inflation?"}
+  - {id: ho15, tier: holdout, category: out_of_scope, behavior: refuse, routes: [out_of_scope],
+     question: "What was Costco's real sales growth in 2025?"}

@@ -144,7 +144,7 @@ class RunMetadata(BaseModel):
 
 
 QuestionCategory = Literal["retail_sales", "prices", "cross_domain", "ambiguous", "out_of_scope"]
-Tier = Literal["base", "hard"]
+Tier = Literal["base", "hard", "holdout"]
 
 
 class EvalExample(BaseModel):

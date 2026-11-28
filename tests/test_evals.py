@@ -43,6 +43,32 @@ def test_hard_tier_mix():
     }
 
 
+def test_holdout_tier_mix():
+    holdout = [q for q in QUESTIONS if q.get("tier") == "holdout"]
+    assert all(q["id"].startswith("ho") for q in holdout)
+    counts = Counter(q["category"] for q in holdout)
+    assert counts == {
+        "retail_sales": 5,
+        "prices": 4,
+        "ambiguous": 1,
+        "cross_domain": 4,
+        "out_of_scope": 1,
+    }
+
+
+def test_default_selection_never_includes_holdout():
+    from types import SimpleNamespace
+
+    from evals.run_eval import select
+
+    def ex(qid, tier):
+        return SimpleNamespace(inputs={"question_id": qid}, metadata={"tier": tier})
+
+    data = [ex("r01", "base"), ex("hr01", "hard"), ex("ho01", "holdout")]
+    assert [e.inputs["question_id"] for e in select(data, "", "all")] == ["r01", "hr01"]
+    assert [e.inputs["question_id"] for e in select(data, "", "holdout")] == ["ho01"]
+
+
 def test_scorecard_splits_tiers_and_reads_untiered_rows():
     from scripts.scorecard import summarize
 

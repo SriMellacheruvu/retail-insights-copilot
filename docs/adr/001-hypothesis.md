@@ -51,7 +51,12 @@ noise, and C costs more tokens and latency.
     They leave more to the agent: resolving "latest", choosing among series, multi-step
     aggregation, and traps such as suppressed cells, unpublished series, data gaps and
     duplicated NAICS rows.
-  - **Why two tiers:** Arm A scored 100% on the base tier in its first run (2026-11-26). At
+  - **Holdout (15):** 5 retail_sales, 4 prices, 1 ambiguous, 4 cross_domain and
+    1 out_of_scope, 3 of which should be refused. They test the same skills as the hard tier,
+    on different series and months. Arm A a2's guardrails and examples were written after
+    seeing hard-tier failures, so hard-tier scores are optimistic. Holdout questions are never
+    used for tuning and run only through `make eval-final`.
+  - **Why tiers:** Arm A scored 100% on the base tier in its first run (2026-11-26). At
     that ceiling no arm can show a gain, so rule 1 below could only fail.
 - **Repeats:** 3 per arm, with the dev cache off.
 - **Uncertainty:** paired by question across arms, with a bootstrap 95% confidence interval
@@ -68,8 +73,9 @@ noise, and C costs more tokens and latency.
 2. Overall accuracy for C is no worse than A by more than **2 points**.
 3. C uses at most **2.5x** A's median tokens per question.
 
-**Open before acceptance:** which tier rules 1 and 2 are scored on. The options are hard
-only, or base and hard pooled. The base tier alone cannot show a gain (see Design).
+**Open before acceptance:** which tier rules 1 and 2 are scored on. The holdout tier is
+the natural choice, being the only one no arm was tuned on. The alternative is base, hard
+and holdout pooled. The base tier alone cannot show a gain (see Design).
 
 **Multi-agent is not worth it** if 1 fails, or if 1 holds but 3 fails, meaning the gain costs
 too much. "Tie" is reported when the confidence interval includes 0.

@@ -1,4 +1,4 @@
-.PHONY: install ingest ask eval scorecard smoke test lint
+.PHONY: install ingest ask eval eval-final scorecard smoke test lint
 
 ARM ?= A
 TIER ?= all
@@ -16,6 +16,10 @@ ask:
 
 eval:
 	uv run python -m evals.run_eval --arm $(ARM) --tier $(TIER) --repeats $(REPEATS)
+
+# Final runs only: the holdout tier is never used for tuning.
+eval-final:
+	uv run python -m evals.run_eval --arm $(ARM) --tier holdout --final --repeats $(REPEATS)
 
 scorecard:
 	uv run python -m scripts.scorecard

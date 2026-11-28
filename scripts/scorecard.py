@@ -11,7 +11,7 @@ from pathlib import Path
 
 RAW_DIR = Path("reports/raw")
 CATEGORIES = ["retail_sales", "prices", "cross_domain", "ambiguous", "out_of_scope"]
-TIERS = ["base", "hard"]
+TIERS = ["base", "hard", "holdout"]
 
 
 def load_rows(raw_dir: Path = RAW_DIR) -> dict[str, list[dict]]:

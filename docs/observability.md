@@ -20,9 +20,10 @@ conventions.
 
 ## Evaluation runs
 
-`make eval ARM=A [TIER=base|hard] [REPEATS=n]` runs one LangSmith experiment per repeat
-over a dataset named
-`ric-eval-<hash>`. The hash covers the questions, the expected values and the tolerances,
+`make eval ARM=A [TIER=base|hard] [REPEATS=n]` runs one LangSmith experiment per repeat.
+`TIER=all` (the default) means base plus hard. The holdout tier runs only through
+`make eval-final ARM=A REPEATS=3`, and only for the final arm comparison. Every run uses a
+dataset named `ric-eval-<hash>`. The hash covers the questions, the expected values and the tolerances,
 so a new data vintage or a changed question creates a new dataset rather than reusing stale
 references. The run records these feedback keys per question:
 - `value_correct`: the primary metric. It is null for clarify and refuse questions.

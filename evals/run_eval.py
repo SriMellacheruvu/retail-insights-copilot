@@ -72,13 +72,14 @@ def make_target(arm: str, con, settings, repeat_idx: int):
 
 
 def select(data: list, only: str, tier: str) -> list:
-    """Filter LangSmith examples by question ids and/or tier."""
+    """Filter LangSmith examples by question ids and tier. "all" never includes the holdout
+    tier, so it cannot leak into tuning runs by default."""
     if only:
         wanted = set(only.split(","))
         data = [ex for ex in data if ex.inputs["question_id"] in wanted]
-    if tier != "all":  # a whole tier is a complete result, so it is still saved as "eval-"
-        data = [ex for ex in data if ex.metadata.get("tier", "base") == tier]
-    return data
+    tiers = {"base", "hard"} if tier == "all" else {tier}
+    # A whole tier is a complete result, so it is still saved as "eval-", not "partial-".
+    return [ex for ex in data if ex.metadata.get("tier", "base") in tiers]
 
 
 def main() -> None:
@@ -87,8 +88,13 @@ def main() -> None:
     parser.add_argument("--arm", choices=sorted(ARMS), default="A")
     parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--only", default="", help="comma-separated question ids, e.g. r01,p03")
-    parser.add_argument("--tier", choices=["all", "base", "hard"], default="all")
+    parser.add_argument(
+        "--tier", choices=["all", "base", "hard", "holdout"], default="all", help="all = base+hard"
+    )
+    parser.add_argument("--final", action="store_true", help="required to run the holdout tier")
     args = parser.parse_args()
+    if args.tier == "holdout" and not args.final:
+        raise SystemExit("The holdout tier is for final runs only; pass --final to run it.")
     settings = get_settings()
     export_env(settings)
     if settings.dev_cache:
