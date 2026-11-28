@@ -133,3 +133,23 @@ def test_fallback_never_scores_and_provider_errors_are_excluded():
     answer_ref = {"expected_behavior": "answer", "expected_value": 1.0}
     answer_ref |= {"tolerance_pct": 0.0, "tolerance_abs": 0.1}
     assert value_correct({}, provider, answer_ref)["score"] is None
+
+
+def test_repeat_with_many_provider_errors_is_saved_as_infra():
+    from types import SimpleNamespace
+
+    from evals.run_eval import run_kind
+
+    def row(error):
+        return {"run": SimpleNamespace(outputs={"error": error})}
+
+    quota = [row("provider: GoogleRateLimitError: 429")] * 2 + [row(None)] * 8
+    assert run_kind(quota, "") == "infra"  # 20% > 10%
+    assert run_kind([row("provider: x")] + [row(None)] * 19, "") == "eval"  # 5%
+    assert run_kind([row(None)], "r01") == "partial"
+
+
+def test_price_tolerance_accepts_a_price_quoted_to_the_cent():
+    spec = yaml.safe_load(QUESTIONS_PATH.read_text())["defaults"]["price"]
+    assert is_value_correct(0.66, 0.656, spec["tolerance_pct"], spec["tolerance_abs"])
+    assert not is_value_correct(0.68, 0.656, spec["tolerance_pct"], spec["tolerance_abs"])

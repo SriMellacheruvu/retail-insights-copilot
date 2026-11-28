@@ -67,3 +67,17 @@ Gemini flash-lite stays the subject model for every role, and Groq is the natura
 added as a second subject later, run its eval over several days or on a subset.
 
 Rerun `make smoke` after adding keys and update these tables.
+
+## Daily quota in practice (2026-11-28)
+
+On 2026-11-28 the Gemini free-tier daily quota for `gemini-flash-lite-latest` ran out (429
+RESOURCE_EXHAUSTED) after about two repeats of the 61 base and hard questions. That is
+roughly 700 to 750 model calls, at about 6 calls per question for Arm A a2/a3.
+
+Plan for at most **two repeats per day**. For three repeats, use `REPEATS=2` one day and
+`REPEATS=1` the next. The quota resets at midnight Pacific time.
+
+The runner protects results from quota failures:
+- A repeat where more than 10% of questions hit provider errors is saved as `infra-*`.
+- The scorecard ignores `infra-*` files.
+- The run stops instead of using up the remaining repeats on instant failures.

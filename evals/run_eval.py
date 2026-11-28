@@ -13,7 +13,7 @@ from pathlib import Path
 from langsmith import Client
 
 from evals.dataset import dataset_fingerprint, load_examples
-from evals.scoring import EVALUATORS
+from evals.scoring import EVALUATORS, is_provider_error
 from ric.arm_a import AGENT_VERSION, run_arm_a
 from ric.schemas import ArmOutput, EvalExample
 from ric.settings import export_env, get_settings
@@ -21,6 +21,9 @@ from ric.sql_tool import connect_read_only
 from ric.tracing import data_vintage, experiment_prefix, git_sha
 
 ARMS = {"A": run_arm_a}  # Phase 2 adds B, C and C_kw here
+# A repeat with more provider errors than this (e.g. the free-tier daily quota ran out) is
+# not a measurement: it is saved as "infra-", which the scorecard skips, and the run stops.
+MAX_PROVIDER_ERROR_SHARE = 0.1
 
 
 def sync_dataset(client: Client, examples: list[EvalExample]) -> str:
@@ -124,17 +127,28 @@ def main() -> None:
             },
             max_concurrency=1,
         )
-        # Subset runs are saved as "partial-" so the scorecard never mixes them into results.
-        save_local(results, "partial" if args.only else "eval", args.arm, repeat_idx)
+        rows = list(results)
+        kind = run_kind(rows, args.only)
+        save_local(rows, results.experiment_name, kind, args.arm, repeat_idx)
+        if kind == "infra":
+            raise SystemExit(f"Repeat {repeat_idx}: too many provider errors; stopping.")
 
 
-def save_local(results, kind: str, arm: str, repeat_idx: int) -> None:
+def run_kind(rows: list, only: str) -> str:
+    """File prefix for a saved repeat. Only "eval-" files count in the scorecard."""
+    errors = sum(is_provider_error(row["run"].outputs or {}) for row in rows)
+    if rows and errors / len(rows) > MAX_PROVIDER_ERROR_SHARE:
+        return "infra"
+    return "partial" if only else "eval"  # subsets never mix into full results
+
+
+def save_local(rows: list, experiment: str, kind: str, arm: str, repeat_idx: int) -> None:
     """Keep a local JSONL copy of every row so the scorecard can work offline."""
     stamp = f"{datetime.now(UTC):%Y%m%dT%H%M%SZ}"
     out = Path("reports/raw") / f"{kind}-arm{arm}-r{repeat_idx}-{stamp}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
     with out.open("w") as f:
-        for row in results:
+        for row in rows:
             scores = {r.key: r.score for r in row["evaluation_results"]["results"]}
             f.write(
                 json.dumps(
@@ -149,7 +163,7 @@ def save_local(results, kind: str, arm: str, repeat_idx: int) -> None:
                 )
                 + "\n"
             )
-    print(f"{results.experiment_name}: saved {out}")
+    print(f"{experiment}: saved {out}")
 
 
 if __name__ == "__main__":

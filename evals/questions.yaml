@@ -4,7 +4,8 @@
 #
 # Tolerances: values pass if within tolerance_abs OR tolerance_pct (relative %) of expected.
 # Percentages are reported to one decimal (semantic rule), so percent questions allow
-# +/-0.06 points; differences of two rounded percentages allow +/-0.11.
+# +/-0.06 points; differences of two rounded percentages allow +/-0.11. Dollar prices may be
+# quoted to the cent, so they allow +/-$0.0101 (e.g. $0.66 for a $0.656 average price).
 #
 # Question wording relies on the semantic layer's defaults (YoY uses not-adjusted data, MoM
 # uses adjusted) and states the adjustment only where it departs from them.
@@ -27,6 +28,7 @@ defaults:
   pct_diff: {tolerance_abs: 0.11, tolerance_pct: 0.0}
   level: {tolerance_abs: 0.0, tolerance_pct: 0.5}
   count: {tolerance_abs: 0.0, tolerance_pct: 0.0}
+  price: {tolerance_abs: 0.0101, tolerance_pct: 0.5}
 
 questions:
   # --- retail_sales -------------------------------------------------------------------
@@ -60,9 +62,9 @@ questions:
      question: "What was the year-over-year inflation rate for food at home in September 2026?"}
   - {id: p02, category: prices, tolerance: percent, routes: [price_inflation],
      question: "What was headline CPI inflation (all items, year over year) in September 2026?"}
-  - {id: p03, category: prices, tolerance: level, routes: [price_inflation],
+  - {id: p03, category: prices, tolerance: price, routes: [price_inflation],
      question: "What was the average price of a dozen grade A large eggs in October 2026?"}
-  - {id: p04, category: prices, tolerance: level, routes: [price_inflation],
+  - {id: p04, category: prices, tolerance: price, routes: [price_inflation],
      question: "By how many dollars did the average price of a dozen eggs change between October 2024 and October 2026?"}
   - {id: p05, category: prices, tolerance: percent, routes: [price_inflation],
      question: "By what percent did the average price of a gallon of whole milk change from September 2025 to September 2026?"}
@@ -72,11 +74,11 @@ questions:
      question: "What was the year-over-year change in the CPI for dairy and related products in August 2026, in percent?"}
   - {id: p08, category: prices, tolerance: percent, routes: [price_inflation],
      question: "By what percent did the average price of ground beef rise from January 2020 to September 2026?"}
-  - {id: p09, category: prices, tolerance: level, routes: [price_inflation],
+  - {id: p09, category: prices, tolerance: price, routes: [price_inflation],
      question: "What was the average price of a gallon of regular unleaded gasoline in October 2026?"}
   - {id: p10, category: prices, tolerance: percent, routes: [price_inflation],
      question: "What was the seasonally adjusted month-over-month change in the food at home CPI in October 2026, in percent?"}
-  - {id: p11, category: prices, tolerance: level, routes: [price_inflation],
+  - {id: p11, category: prices, tolerance: price, routes: [price_inflation],
      question: "What was the average price per pound of bananas in September 2026?"}
   - {id: p12, category: prices, behavior: refuse, routes: [price_inflation],
      question: "What was the year-over-year headline CPI inflation rate in October 2026?",
@@ -152,7 +154,7 @@ questions:
      question: "Which food-at-home group had the highest year-over-year inflation in September 2026: cereals and bakery products; meats, poultry, fish and eggs; dairy; fruits and vegetables; nonalcoholic beverages; or other food at home? Give its rate."}
   - {id: hp03, tier: hard, category: prices, tolerance: count, routes: [price_inflation],
      question: "In how many months of 2024 did the average price of a dozen eggs fall from the previous month?"}
-  - {id: hp04, tier: hard, category: prices, tolerance: level, routes: [price_inflation],
+  - {id: hp04, tier: hard, category: prices, tolerance: price, routes: [price_inflation],
      question: "What is the highest monthly average price of a dozen eggs on record in the data, in dollars?"}
   - {id: hp05, tier: hard, category: prices, behavior: refuse, routes: [price_inflation],
      question: "What was the average price of a pound of ground coffee in June 2018?",
@@ -191,7 +193,7 @@ questions:
      question: "What share of 2025 total retail and food services sales came from food services and drinking places, in percent?"}
 
   # --- prices -------------------------------------------------------------------------
-  - {id: ho06, tier: holdout, category: prices, tolerance: level, routes: [price_inflation],
+  - {id: ho06, tier: holdout, category: prices, tolerance: price, routes: [price_inflation],
      question: "What is the latest average price per pound of a whole fresh chicken?"}
   - {id: ho07, tier: holdout, category: prices, tolerance: percent, routes: [price_inflation],
      question: "What is the latest 12-month percent change in the average price of white bread?"}

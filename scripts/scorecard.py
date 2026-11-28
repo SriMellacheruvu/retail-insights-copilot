@@ -9,6 +9,8 @@ import statistics
 from collections import defaultdict
 from pathlib import Path
 
+from evals.scoring import is_provider_error
+
 RAW_DIR = Path("reports/raw")
 CATEGORIES = ["retail_sales", "prices", "cross_domain", "ambiguous", "out_of_scope"]
 TIERS = ["base", "hard", "holdout"]
@@ -41,9 +43,11 @@ def _p90(values: list[float]) -> float:
 def summarize(rows: list[dict]) -> list[str]:
     """Markdown lines for one arm: overall stats, then accuracy by category."""
     outs = [r["outputs"] for r in rows]
-    infra = sum(1 for o in outs if (o.get("error") or "").startswith("provider:"))
-    tokens = [o["input_tokens"] + o["output_tokens"] for o in outs]
-    latency = [o["latency_s"] for o in outs]
+    infra = sum(1 for o in outs if is_provider_error(o))
+    # Provider errors fail instantly with no tokens, so they would drag both medians down.
+    ok = [o for o in outs if not is_provider_error(o)] or [{"input_tokens": 0, "latency_s": 0}]
+    tokens = [o["input_tokens"] + o.get("output_tokens", 0) for o in ok]
+    latency = [o["latency_s"] for o in ok]
     lines = [
         f"- runs: {len(rows)} (provider errors: {infra}, other fallbacks: "
         f"{sum(o['fallback'] for o in outs) - infra}, repairs: {sum(o['repairs'] for o in outs)})",
