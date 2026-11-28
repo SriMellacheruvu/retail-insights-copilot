@@ -26,7 +26,8 @@ from ric.sql_tool import make_sql_tool
 from ric.tracing import data_vintage, run_config
 
 AGENT_NAME = "single_agent"
-AGENT_VERSION = "a2"  # a2: guardrail rules, worked examples, query budget (a1 = baseline)
+# a1 baseline; a2 guardrails, worked examples, query budget; a3 aggregate-row fix in semantic layer
+AGENT_VERSION = "a3"
 MAX_REPAIRS = 2
 # Each tool round is two graph steps (model, tool). 8 queries use 16 of the 25 steps, which
 # leaves room for the final answer and both repairs.

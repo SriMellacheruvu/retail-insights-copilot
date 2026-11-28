@@ -73,3 +73,14 @@ def test_example_results_match_the_current_data():
 
 def test_rendered_text_includes_examples():
     assert "## Worked examples" in load_semantic_text()
+
+
+@pytest.mark.skipif(not Path(Settings().db_path).exists(), reason="run `make ingest` first")
+def test_aggregate_labels_listed_match_the_data():
+    # Aggregate rows have no NAICS code, so the prompt must list their exact labels.
+    described = SPEC["tables"]["mrts_sales"]["columns"]["kind_of_business"]
+    listed = set(re.findall(r"'([^']+)'", described.split("labels are")[1]))
+    with connect_read_only(Settings().db_path) as con:
+        sql = "SELECT DISTINCT kind_of_business FROM mrts_sales WHERE naics_code IS NULL"
+        actual = {row[0] for row in con.execute(sql).fetchall()}
+    assert listed == actual

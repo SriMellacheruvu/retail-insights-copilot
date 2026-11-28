@@ -10,11 +10,19 @@ tables:
     columns:
       naics_code: >-
         NAICS code identifying the kind of business, such as '4451' for grocery stores or
-        '4411,4412' for a group. NULL for aggregate rows such as
-        'Retail and food services sales, total'. Filter on this, not on the label.
+        '4411,4412' for a group. For a specific business, filter on this, not on the label.
+        Aggregate rows have NO code: naics_code IS NULL matches several different totals,
+        so never filter on that alone (see kind_of_business).
       kind_of_business: >-
-        Label from Census. The same business can have slightly different labels in the
-        adjusted and not-adjusted data, so use it for display only.
+        Label from Census. For coded businesses the label can differ slightly between the
+        adjusted and not-adjusted data, so use it for display only. For aggregate rows
+        (naics_code IS NULL) the label is the only identifier and is the same in both, so
+        filter on it exactly. The aggregate labels are 'Retail and food services sales, total',
+        'Retail sales, total', 'Retail sales, total (excl. motor vehicle and parts dealers)',
+        'Retail sales and food services excl motor vehicle and parts',
+        'Retail sales and food services excl gasoline stations',
+        'Retail sales and food services excl motor vehicle and parts and gasoline stations'
+        and 'GAFO'.
       seasonally_adjusted: >-
         TRUE for seasonally adjusted estimates. Many detailed kinds of business are
         published only with FALSE.
