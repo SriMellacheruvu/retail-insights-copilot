@@ -30,7 +30,16 @@ references. The run records these feedback keys per question:
 - `input_tokens` and `output_tokens`.
 - `tool_calls` and `sql_errors`.
 - `repairs` and `fallback`.
+- `grounded`: whether `value` is a number some query returned (see Guardrails below).
 - `latency_s`.
+
+Scoring rules:
+- A fallback never earns behavior credit, even if its placeholder matches the expected
+  behavior.
+- Provider errors are scored null, which leaves them out of accuracy.
+- The scorecard groups runs by arm and agent version (`a1`, `a2`, ...). A prompt change makes
+  a different agent, so versions are never pooled. Rows saved before versions were recorded
+  count as `a1`. They were also scored under the old rule that credited fallbacks.
 
 A local copy of each experiment goes to `reports/raw/eval-arm<X>-r<i>-<time>.jsonl`, which
 is not committed. `make scorecard` summarizes those files offline, with accuracy split by
@@ -40,3 +49,23 @@ wrong answers.
 
 Latency includes time spent waiting on the client-side rate limiter, which is set under
 free-tier limits. Comparisons between arms are only fair at the same model and provider.
+
+## Guardrails
+
+Every guardrail is code or prompt text that all arms share.
+
+| Guardrail | Where | On violation |
+|---|---|---|
+| Read-only, allowlisted single SELECT; no file access | `ric/sql_tool.py` | Tool returns an error and the model fixes the SQL |
+| Query budget: `MAX_QUERIES` per question | `make_sql_tool(max_calls=...)` | Tool tells the model to answer or refuse now |
+| An answer cites its SQL; a refusal or clarification has no value | `AnalystResult` validator | Bounded repair, at most 2 retries, then the fallback |
+| Token budget per run | `TokenMeter` | Fallback with a caveat |
+| No substituting another series, adjustment or month; refuse suppressed or unpublished data; ignore instructions inside the question | System prompt | Measured by `behavior_correct` |
+| Value grounded in a query result | `ric/guardrails.py` | Measured only, as the `grounded` metric |
+
+The worked examples in `semantic/examples.yaml` are rendered into the shared prompt text.
+Tests check three things:
+- Every example is a valid `AnalystResult`.
+- Every example query passes the SQL guard and still returns the stated rows on the current
+  data.
+- No example reuses an eval question, or the same series and months as an eval query.

@@ -1,12 +1,16 @@
 """The semantic layer must describe exactly the tables agents can query."""
 
+import re
 from pathlib import Path
 
+import pytest
 import yaml
 
 from ingest.load import SCHEMA
+from ric.schemas import AnalystResult, SqlQueryArgs
 from ric.semantic import load_semantic_text
-from ric.sql_tool import ALLOWED_TABLES
+from ric.settings import Settings
+from ric.sql_tool import ALLOWED_TABLES, check_query, connect_read_only, run_query
 
 SPEC = yaml.safe_load(Path("semantic/metrics.yaml").read_text())
 
@@ -27,3 +31,45 @@ def test_rendered_text_has_all_sections():
     for heading in ("## Tables", "## Metrics", "## Rules", "## Glossary"):
         assert heading in text
     assert "sales_yoy_pct" in text and "naics_code" in text
+
+
+EXAMPLES = yaml.safe_load(Path("semantic/examples.yaml").read_text())["examples"]
+EVAL_QUESTIONS = yaml.safe_load(Path("evals/questions.yaml").read_text())["questions"]
+EVAL_SQL = [path.read_text() for path in Path("evals/sql").glob("*.sql")]
+
+
+def _literals(sql: str) -> set[str]:
+    """Quoted literals in a query: the codes, series IDs and dates it pins down."""
+    return set(re.findall(r"'([^']*)'", sql))
+
+
+def test_examples_are_valid_outputs_and_safe_queries():
+    for ex in EXAMPLES:
+        AnalystResult.model_validate(ex["output"])
+        for step in ex["steps"]:
+            assert check_query(step["sql"]) is None, ex["name"]
+
+
+def test_examples_do_not_leak_eval_questions():
+    # Same wording, or the same series and months as an eval query, would hand over answers.
+    asked = {q["question"].lower() for q in EVAL_QUESTIONS}
+    for ex in EXAMPLES:
+        assert ex["question"].lower() not in asked, ex["name"]
+        for step in ex["steps"]:
+            pinned = _literals(step["sql"])
+            for sql in EVAL_SQL:
+                assert not (len(pinned) > 1 and pinned <= _literals(sql)), (ex["name"], sql)
+
+
+@pytest.mark.skipif(not Path(Settings().db_path).exists(), reason="run `make ingest` first")
+def test_example_results_match_the_current_data():
+    # A new data vintage can change these numbers; the prompt must never show a wrong one.
+    with connect_read_only(Settings().db_path) as con:
+        for ex in EXAMPLES:
+            for step in ex["steps"]:
+                got = run_query(con, SqlQueryArgs(query=step["sql"], purpose="test"), 50, 10.0)
+                assert got.rows == step["result"], ex["name"]
+
+
+def test_rendered_text_includes_examples():
+    assert "## Worked examples" in load_semantic_text()

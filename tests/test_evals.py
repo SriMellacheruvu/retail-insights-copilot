@@ -96,3 +96,14 @@ def test_evaluators_skip_value_on_non_answer_questions():
     outputs = {"result": {"behavior": "refuse", "value": None}}
     assert value_correct({}, outputs, ref)["score"] is None
     assert behavior_correct({}, outputs, ref)["score"] == 1
+
+
+def test_fallback_never_scores_and_provider_errors_are_excluded():
+    ref = {"expected_behavior": "refuse", "expected_value": None}
+    fallback = {"result": {"behavior": "refuse", "value": None}, "fallback": True, "error": "x"}
+    assert behavior_correct({}, fallback, ref)["score"] == 0
+    provider = fallback | {"error": "provider: RemoteProtocolError"}
+    assert behavior_correct({}, provider, ref)["score"] is None
+    answer_ref = {"expected_behavior": "answer", "expected_value": 1.0}
+    answer_ref |= {"tolerance_pct": 0.0, "tolerance_abs": 0.1}
+    assert value_correct({}, provider, answer_ref)["score"] is None

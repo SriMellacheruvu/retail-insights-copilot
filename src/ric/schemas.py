@@ -8,7 +8,7 @@ Graph state TypedDicts for the multi-agent arms are added here in Phase 2, when 
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 Route = Literal["retail_sales", "price_inflation", "out_of_scope"]
 ExpectedBehavior = Literal["answer", "clarify", "refuse"]
@@ -67,6 +67,16 @@ class AnalystResult(BaseModel):
     caveats: list[str] = Field(
         default_factory=list, description="Limits of the answer the reader should know about."
     )
+
+    @model_validator(mode="after")
+    def _behavior_matches_fields(self) -> "AnalystResult":
+        """Guardrail: an answer must cite its SQL; a refusal or clarification has no number.
+        A violation goes back to the model through the bounded repair loop."""
+        if self.behavior == "answer" and not (self.sql or "").strip():
+            raise ValueError("behavior is 'answer' but `sql` is empty: give the final query.")
+        if self.behavior != "answer" and self.value is not None:
+            raise ValueError(f"behavior is '{self.behavior}', so `value` must be null.")
+        return self
 
 
 class ValidatorVerdict(BaseModel):
@@ -168,3 +178,7 @@ class ArmOutput(BaseModel):
     input_tokens: int = 0
     output_tokens: int = 0
     latency_s: float = 0.0
+    grounded: bool | None = Field(
+        default=None,
+        description="True if `value` matches a number a run_sql call returned; None if no value.",
+    )

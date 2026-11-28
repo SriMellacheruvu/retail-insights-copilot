@@ -15,11 +15,17 @@ TIERS = ["base", "hard"]
 
 
 def load_rows(raw_dir: Path = RAW_DIR) -> dict[str, list[dict]]:
-    """Rows grouped by arm, taken from file names like eval-armA-r0-<time>.jsonl."""
+    """Rows grouped by arm and agent version, e.g. "A a2", from eval-arm<X>-*.jsonl files.
+
+    Versions are never pooled: a prompt change makes a different agent. Rows saved before
+    versions were recorded are the a1 baseline.
+    """
     by_arm: dict[str, list[dict]] = defaultdict(list)
     for path in sorted(raw_dir.glob("eval-arm*.jsonl")):
         arm = path.name.split("-")[1].removeprefix("arm")
-        by_arm[arm] += [json.loads(line) for line in path.read_text().splitlines()]
+        for line in path.read_text().splitlines():
+            row = json.loads(line)
+            by_arm[f"{arm} {row.get('agent_version', 'a1')}"].append(row)
     return by_arm
 
 
@@ -43,6 +49,7 @@ def summarize(rows: list[dict]) -> list[str]:
         f"{sum(o['fallback'] for o in outs) - infra}, repairs: {sum(o['repairs'] for o in outs)})",
         f"- value accuracy: {_mean([r['scores'].get('value_correct') for r in rows])}",
         f"- behavior accuracy: {_mean([r['scores'].get('behavior_correct') for r in rows])}",
+        f"- grounded values: {_mean([r['scores'].get('grounded') for r in rows])}",
         f"- tokens/question: median {statistics.median(tokens):,.0f}",
         f"- latency: median {statistics.median(latency):.1f}s, p90 {_p90(latency):.1f}s",
         "",

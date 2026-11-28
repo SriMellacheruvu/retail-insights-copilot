@@ -57,6 +57,7 @@ def make_target(arm: str, con, settings, repeat_idx: int):
             out = ArmOutput.model_validate(
                 {
                     "result": {
+                        "behavior": "refuse",
                         "answer": "provider error",
                         "rows_summary": "",
                         "caveats": [f"Fallback: {type(err).__name__}"],
@@ -135,6 +136,7 @@ def save_local(results, kind: str, arm: str, repeat_idx: int) -> None:
                         "question_id": row["example"].inputs["question_id"],
                         "category": row["example"].metadata.get("category"),
                         "tier": row["example"].metadata.get("tier", "base"),
+                        "agent_version": AGENT_VERSION,
                         "outputs": row["run"].outputs,
                         "scores": scores,
                     }

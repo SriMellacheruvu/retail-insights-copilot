@@ -11,10 +11,17 @@ def is_value_correct(
     return error <= tolerance_abs or error <= abs(expected) * tolerance_pct / 100
 
 
+def is_provider_error(outputs: dict) -> bool:
+    """A free-tier outage, not an answer: excluded from accuracy and counted separately."""
+    return (outputs.get("error") or "").startswith("provider:")
+
+
 def value_correct(inputs: dict, outputs: dict, reference_outputs: dict) -> dict:
     """Primary metric. Scored only for questions whose expected behavior is 'answer'."""
     if reference_outputs["expected_behavior"] != "answer":
         return {"key": "value_correct", "score": None, "comment": "not an answer question"}
+    if is_provider_error(outputs):
+        return {"key": "value_correct", "score": None, "comment": "provider error, excluded"}
     result = outputs["result"]
     correct = is_value_correct(
         result.get("value"),
@@ -27,8 +34,13 @@ def value_correct(inputs: dict, outputs: dict, reference_outputs: dict) -> dict:
 
 
 def behavior_correct(inputs: dict, outputs: dict, reference_outputs: dict) -> dict:
-    """Did the arm answer, clarify or refuse as expected?"""
+    """Did the arm answer, clarify or refuse as expected? A fallback never counts as correct:
+    the arm failed, even when its placeholder happens to match the expected behavior."""
+    if is_provider_error(outputs):
+        return {"key": "behavior_correct", "score": None, "comment": "provider error, excluded"}
     got, want = outputs["result"]["behavior"], reference_outputs["expected_behavior"]
+    if outputs.get("fallback"):
+        return {"key": "behavior_correct", "score": 0, "comment": f"fallback vs {want}"}
     return {"key": "behavior_correct", "score": int(got == want), "comment": f"{got} vs {want}"}
 
 
@@ -37,6 +49,8 @@ def run_stats(inputs: dict, outputs: dict, reference_outputs: dict) -> dict:
     keys = ("input_tokens", "output_tokens", "tool_calls", "sql_errors", "repairs", "latency_s")
     results = [{"key": k, "score": outputs[k]} for k in keys]
     results.append({"key": "fallback", "score": int(outputs["fallback"])})
+    grounded = outputs.get("grounded")  # guardrail metric: value came from a query result
+    results.append({"key": "grounded", "score": None if grounded is None else int(grounded)})
     return {"results": results}
 
 

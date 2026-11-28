@@ -29,10 +29,11 @@ def test_router_decision_invalid(bad):
 
 def test_analyst_result_defaults_and_json():
     result = AnalystResult.model_validate_json(
-        '{"answer": "Up 3%.", "value": 3.0, "unit": "percent", "rows_summary": "1 row"}'
+        '{"answer": "Up 3%.", "value": 3.0, "unit": "percent", "sql": "SELECT 3",'
+        ' "rows_summary": "1 row"}'
     )
-    assert result.caveats == []
-    assert result.sql is None
+    assert result.behavior == "answer"
+    assert result.caveats == [] and result.assumptions == []
 
 
 def test_analyst_result_rejects_non_numeric_value():
@@ -54,3 +55,11 @@ def test_schema_descriptions_reach_json_schema():
     # Descriptions are prompt text for structured output, so they must survive export.
     schema = RouterDecision.model_json_schema()
     assert "out_of_scope" in schema["properties"]["routes"]["description"]
+
+
+def test_answer_must_cite_sql_and_refusal_has_no_value():
+    with pytest.raises(ValidationError, match="sql"):
+        AnalystResult(answer="a", value=1.0, rows_summary="r")
+    with pytest.raises(ValidationError, match="must be null"):
+        AnalystResult(behavior="refuse", answer="a", value=1.0, sql="SELECT 1", rows_summary="r")
+    AnalystResult(behavior="clarify", answer="Which month?", rows_summary="")

@@ -1,0 +1,102 @@
+# Worked examples rendered into every agent prompt (after the semantic layer), so every arm
+# sees the same ones. They show the expected workflow and output shape, not answers:
+# - No example reuses an eval question, or the same series and month as one (tests check
+#   this). Examples that leak eval answers would inflate every score.
+# - Every `result` is what the query really returns on the current data vintage
+#   (tests/test_semantic.py re-runs them), so the prompt never shows a wrong number.
+# Keep this short: the text is resent with every model call, and free-tier token limits apply.
+
+examples:
+  - name: year-over-year change (answer)
+    question: "How did health and personal care store sales change year over year in July 2026?"
+    steps:
+      - sql: >-
+          SELECT cur.sales_musd AS jul_2026, prev.sales_musd AS jul_2025,
+          round(100 * (cur.sales_musd / prev.sales_musd - 1), 1) AS yoy_pct
+          FROM mrts_sales cur JOIN mrts_sales prev ON prev.naics_code = cur.naics_code
+          AND prev.seasonally_adjusted = cur.seasonally_adjusted AND prev.month = DATE '2025-07-01'
+          WHERE cur.naics_code = '446' AND NOT cur.seasonally_adjusted AND cur.month = DATE '2026-07-01'
+        result: [[38544.0, 39397.0, -2.2]]
+    output:
+      behavior: answer
+      answer: "Health and personal care store sales fell 2.2% year over year in July 2026, to $38,544 million."
+      value: -2.2
+      unit: percent
+      sql: "<the last query above, verbatim>"
+      rows_summary: "July 2026: 38,544; July 2025: 39,397 (millions of dollars, not seasonally adjusted)."
+      assumptions: ["Not seasonally adjusted data, the default for year-over-year changes."]
+      caveats: []
+
+  - name: resolve "latest" before computing (answer)
+    question: "What is the latest year-over-year inflation rate for dairy?"
+    steps:
+      - sql: "SELECT max(month) AS latest FROM bls_values WHERE series_id = 'CUUR0000SEFJ'"
+        result: [["2026-10-01"]]
+      - sql: >-
+          SELECT cur.month, round(100 * (cur.value / prev.value - 1), 1) AS yoy_pct
+          FROM bls_values cur JOIN bls_values prev ON prev.series_id = cur.series_id
+          AND prev.month = cur.month - INTERVAL 12 MONTH
+          WHERE cur.series_id = 'CUUR0000SEFJ' ORDER BY cur.month DESC LIMIT 1
+        result: [["2026-09-01", -0.7]]
+    output:
+      behavior: answer
+      answer: "The latest dairy inflation rate is -0.7% year over year, for September 2026."
+      value: -0.7
+      unit: percent
+      sql: "<the last query above, verbatim>"
+      rows_summary: "Latest month with a year-earlier value: September 2026, -0.7%."
+      assumptions: ["Latest month means the latest month that has a year-over-year comparison."]
+      caveats: ["October 2026 is the latest index, but BLS did not publish October 2025, so October has no year-over-year rate."]
+
+  - name: requested series not published, do not substitute (refuse)
+    question: "What were seasonally adjusted used car dealer sales in June 2026?"
+    steps:
+      - sql: "SELECT seasonally_adjusted, count(*) AS months FROM mrts_sales WHERE naics_code = '44112' GROUP BY 1"
+        result: [[false, 417]]
+    output:
+      behavior: refuse
+      answer: "Census publishes used car dealer sales (NAICS 44112) only without seasonal adjustment, so a seasonally adjusted figure for June 2026 is not available. I can give the not-adjusted value instead."
+      value: null
+      unit: null
+      sql: "<the last query above, verbatim>"
+      rows_summary: "NAICS 44112 has only not-adjusted rows."
+      assumptions: []
+      caveats: ["A different series (such as all motor vehicle dealers) would answer a different question, so it is not substituted."]
+
+  - name: too vague to answer (clarify)
+    question: "How are prices doing?"
+    steps: []
+    output:
+      behavior: clarify
+      answer: "Which prices do you mean, for example all items, food at home or a specific item such as eggs, and for which month?"
+      value: null
+      unit: null
+      sql: null
+      rows_summary: ""
+      assumptions: []
+      caveats: []
+
+  - name: cross-domain, final number computed in SQL (answer)
+    question: "What was approximate real year-over-year growth in grocery store sales in July 2026?"
+    steps:
+      - sql: >-
+          WITH s AS (SELECT 100 * (cur.sales_musd / prev.sales_musd - 1) AS pct
+          FROM mrts_sales cur JOIN mrts_sales prev ON prev.naics_code = cur.naics_code
+          AND prev.seasonally_adjusted = cur.seasonally_adjusted AND prev.month = DATE '2025-07-01'
+          WHERE cur.naics_code = '4451' AND NOT cur.seasonally_adjusted AND cur.month = DATE '2026-07-01'),
+          p AS (SELECT 100 * (cur.value / prev.value - 1) AS pct
+          FROM bls_values cur JOIN bls_values prev ON prev.series_id = cur.series_id
+          AND prev.month = DATE '2025-07-01'
+          WHERE cur.series_id = 'CUUR0000SAF11' AND cur.month = DATE '2026-07-01')
+          SELECT round(s.pct, 1) AS sales_yoy_pct, round(p.pct, 1) AS cpi_yoy_pct,
+          round(s.pct - p.pct, 1) AS real_growth_pts FROM s, p
+        result: [[1.1, 2.7, -1.6]]
+    output:
+      behavior: answer
+      answer: "Grocery store sales rose 1.1% year over year in July 2026 while food-at-home prices rose 2.7%, so real growth was about -1.6 percentage points."
+      value: -1.6
+      unit: percentage points
+      sql: "<the last query above, verbatim>"
+      rows_summary: "Sales YoY 1.1%, food-at-home CPI YoY 2.7%, difference -1.6 points."
+      assumptions: ["Real growth approximated as nominal sales growth minus food-at-home inflation."]
+      caveats: ["This is an approximation, not an official real-sales series."]

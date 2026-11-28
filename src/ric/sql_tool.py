@@ -57,6 +57,12 @@ def _to_jsonable(value: Any) -> Any:
     return value
 
 
+BUDGET_MESSAGE = (
+    "Query budget used up ({n} queries). Do not call run_sql again. Give your final answer "
+    "from the results you have, or refuse and say what the data could not show."
+)
+
+
 def run_query(
     con: duckdb.DuckDBPyConnection, args: SqlQueryArgs, row_limit: int, timeout_s: float
 ) -> SqlQueryResult:
@@ -84,11 +90,20 @@ def run_query(
 
 
 def make_sql_tool(
-    con: duckdb.DuckDBPyConnection, row_limit: int, timeout_s: float
+    con: duckdb.DuckDBPyConnection, row_limit: int, timeout_s: float, max_calls: int | None = None
 ) -> StructuredTool:
-    """Wrap run_query as the LangChain tool every arm uses, so all arms get identical I/O."""
+    """Wrap run_query as the LangChain tool every arm uses, so all arms get identical I/O.
+
+    Build one tool per question: `max_calls` counts calls on this tool. Past the budget the
+    tool tells the model to finish, so a looping agent answers or refuses instead of running
+    into the recursion limit with nothing to show.
+    """
+    calls = {"n": 0}
 
     def run_sql(query: str, purpose: str) -> str:
+        calls["n"] += 1
+        if max_calls is not None and calls["n"] > max_calls:
+            return SqlQueryResult(error=BUDGET_MESSAGE.format(n=max_calls)).model_dump_json()
         result = run_query(con, SqlQueryArgs(query=query, purpose=purpose), row_limit, timeout_s)
         return result.model_dump_json()
 
