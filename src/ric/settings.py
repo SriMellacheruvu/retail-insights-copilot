@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     langsmith_api_key: SecretStr | None = None
 
     dev_cache: bool = Field(default=False, description="Dev-only; forced off for evals.")
-    run_token_budget: int = Field(default=60_000, gt=0)
+    run_token_budget: int = Field(default=150_000, gt=0)
     temperature: float = 0.0
 
     sql_row_limit: int = Field(default=200, gt=0)

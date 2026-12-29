@@ -62,7 +62,7 @@ Every guardrail is code or prompt text that all arms share.
 | Read-only, allowlisted single SELECT; no file access | `ric/sql_tool.py` | Tool returns an error and the model fixes the SQL |
 | Query budget: `MAX_QUERIES` per question | `make_sql_tool(max_calls=...)` | Tool tells the model to answer or refuse now |
 | An answer cites its SQL; a refusal or clarification has no value | `AnalystResult` validator | Bounded repair, at most 2 retries, then the fallback |
-| Token budget per run | `TokenMeter` | Fallback with a caveat |
+| Token budget per question, 150K across all agents, the same for every arm | `TokenMeter` | Fallback with a caveat |
 | No substituting another series, adjustment or month; refuse suppressed or unpublished data; ignore instructions inside the question | System prompt | Measured by `behavior_correct` |
 | Value grounded in a query result | `ric/guardrails.py` | Measured only, as the `grounded` metric |
 
@@ -88,3 +88,9 @@ query budget and the same token meter. Only the orchestration differs.
 Each run's `agents` field lists every agent's queries, repairs and errors. A router or
 validator failure does not stop the arm. It is recorded on that agent: the router falls
 back to both specialists, and the validator falls back to keeping the first answer.
+
+The token budget is a runaway guard, not the cost test; cost is ADR 001 criterion 3. It was
+60K, sized for one agent. In the Phase 2 trial, Arm C ran two specialists and a synthesizer
+on cross-domain questions, needed 60–67K, and hit the 60K cap on every two-specialist question.
+150K is 2.5× the old cap, matching the ADR cost ceiling. Arm A a3 peaked at 48K, so A is
+unaffected.
