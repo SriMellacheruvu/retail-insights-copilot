@@ -16,7 +16,8 @@ from langchain_core.tools import BaseTool
 from langgraph.errors import GraphRecursionError
 from pydantic import BaseModel
 
-from ric.schemas import AgentTrace, AnalystResult
+from ric.guardrails import is_grounded
+from ric.schemas import AgentTrace, AnalystResult, ArmOutput
 
 MAX_REPAIRS = 2
 
@@ -152,3 +153,31 @@ def invoke_structured[T: BaseModel](
         error = out["parsing_error"]
         messages += [out["raw"], HumanMessage(f"That did not validate: {error}\nTry again.")]
     return None, MAX_REPAIRS, f"RepairLimitExceeded: {error}"
+
+
+def arm_output(
+    result: AnalystResult | None,
+    traces: list[AgentTrace],
+    meter: TokenMeter,
+    latency_s: float,
+    **extra,
+) -> ArmOutput:
+    """Sum per-agent traces into one ArmOutput. A None result becomes the safe fallback,
+    carrying the first agent error as its reason."""
+    error = next((t.error for t in traces if t.error), None) if result is None else None
+    final = result or fallback_result(error or "no answer")
+    outputs = [out for t in traces for out in t.sql_outputs]
+    return ArmOutput(
+        result=final,
+        tool_calls=sum(t.tool_calls for t in traces),
+        sql_errors=sum(t.sql_errors for t in traces),
+        repairs=sum(t.repairs for t in traces),
+        fallback=result is None,
+        error=(error or "no answer") if result is None else None,
+        input_tokens=meter.input_tokens,
+        output_tokens=meter.output_tokens,
+        latency_s=round(latency_s, 2),
+        grounded=is_grounded(final.value, outputs),
+        agents=traces,
+        **extra,
+    )

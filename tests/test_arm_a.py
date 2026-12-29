@@ -1,36 +1,10 @@
 """Arm A control logic with a scripted fake model: tool use, bounded repair, token budget."""
 
-from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
-from langchain_core.messages import AIMessage
-
 from ric.agent_loop import MAX_REPAIRS
 from ric.arm_a import MAX_QUERIES, run_arm_a
-from ric.settings import Settings
-
-USAGE = {"input_tokens": 100, "output_tokens": 10, "total_tokens": 110}
-VALID = {
-    "answer": "Grocery sales were 76,009.",
-    "value": 76009.0,
-    "sql": "SELECT max(sales_musd) FROM mrts_sales",
-    "rows_summary": "one row",
-}
-
-
-class ScriptedModel(GenericFakeChatModel):
-    """Replays fixed messages; tool binding is a no-op because the replies are scripted."""
-
-    def bind_tools(self, tools, **kwargs):
-        return self
-
-
-def _call(name: str, args: dict, call_id: str) -> AIMessage:
-    return AIMessage(
-        "", tool_calls=[{"name": name, "args": args, "id": call_id}], usage_metadata=USAGE
-    )
-
-
-def _settings(**overrides) -> Settings:
-    return Settings(_env_file=None, **overrides)
+from tests.fakes import VALID, ScriptedModel
+from tests.fakes import call as _call
+from tests.fakes import settings as _settings
 
 
 def test_queries_then_answers(con):
