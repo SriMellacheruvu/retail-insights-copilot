@@ -3,7 +3,8 @@
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 
-from ric.arm_a import MAX_QUERIES, MAX_REPAIRS, run_arm_a
+from ric.agent_loop import MAX_REPAIRS
+from ric.arm_a import MAX_QUERIES, run_arm_a
 from ric.settings import Settings
 
 USAGE = {"input_tokens": 100, "output_tokens": 10, "total_tokens": 110}

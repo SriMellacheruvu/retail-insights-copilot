@@ -3,10 +3,11 @@
 Field descriptions are not just documentation: they are sent to the model as part of the
 structured-output schema, so write them as instructions.
 
-Graph state TypedDicts for the multi-agent arms are added here in Phase 2, when they exist.
+Graph state for Arm C is a TypedDict whose values are these Pydantic models (see the end).
 """
 
-from typing import Any, Literal
+import operator
+from typing import Annotated, Any, Literal, TypedDict
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -100,6 +101,24 @@ class SynthesizerResult(BaseModel):
     caveats: list[str] = Field(default_factory=list, description="Limits of the combined answer.")
 
 
+class AgentTrace(BaseModel):
+    """What one agent inside an arm did, so per-question totals add up across agents."""
+
+    name: str
+    tool_calls: int = 0
+    sql_errors: int = 0
+    repairs: int = 0
+    sql_outputs: list[str] = Field(default_factory=list, description="Raw run_sql results.")
+    error: str | None = None
+
+
+class SpecialistFinding(BaseModel):
+    """One Arm C specialist's answer to its part of the question."""
+
+    route: Route
+    result: AnalystResult | None = Field(description="None if the specialist fell back.")
+
+
 class ClarifyingQuestion(BaseModel):
     """Asked instead of answering when the question is too ambiguous to answer safely."""
 
@@ -182,3 +201,30 @@ class ArmOutput(BaseModel):
         default=None,
         description="True if `value` matches a number a run_sql call returned; None if no value.",
     )
+    routes: list[Route] | None = Field(
+        default=None, description="Arm C only: the routes the router chose, for routing accuracy."
+    )
+    validator_passed: bool | None = Field(
+        default=None, description="Arm B only: the validator's verdict on the first answer."
+    )
+    agents: list[AgentTrace] = Field(default_factory=list, description="Per-agent detail.")
+
+
+# --- Arm C graph state ---------------------------------------------------------------------
+
+
+class SpecialistTask(TypedDict):
+    """What `Send` hands one specialist: the question and which part it owns."""
+
+    question: str
+    route: Route
+
+
+class ArmCState(TypedDict, total=False):
+    """Arm C graph state. Parallel specialists append to `findings` and `traces`."""
+
+    question: str
+    decision: RouterDecision
+    findings: Annotated[list[SpecialistFinding], operator.add]
+    traces: Annotated[list[AgentTrace], operator.add]
+    final: AnalystResult
