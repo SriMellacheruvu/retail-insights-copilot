@@ -3,6 +3,7 @@
 ARM ?= A
 TIER ?= all
 REPEATS ?= 1
+FIRST_REPEAT ?= 0
 Q ?= What were grocery store sales in the latest month?
 
 install:
@@ -15,11 +16,11 @@ ask:
 	uv run python -m ric.ask "$(Q)"
 
 eval:
-	uv run python -m evals.run_eval --arm $(ARM) --tier $(TIER) --repeats $(REPEATS)
+	uv run python -m evals.run_eval --arm $(ARM) --tier $(TIER) --repeats $(REPEATS) --first-repeat $(FIRST_REPEAT)
 
 # Final runs only: the holdout tier is never used for tuning.
 eval-final:
-	uv run python -m evals.run_eval --arm $(ARM) --tier holdout --final --repeats $(REPEATS)
+	uv run python -m evals.run_eval --arm $(ARM) --tier holdout --final --repeats $(REPEATS) --first-repeat $(FIRST_REPEAT)
 
 scorecard:
 	uv run python -m scripts.scorecard

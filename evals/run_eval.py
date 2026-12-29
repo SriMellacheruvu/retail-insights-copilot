@@ -95,6 +95,8 @@ def main() -> None:
         "--tier", choices=["all", "base", "hard", "holdout"], default="all", help="all = base+hard"
     )
     parser.add_argument("--final", action="store_true", help="required to run the holdout tier")
+    # Free-tier quotas allow about two repeats a day, so repeats are spread over days.
+    parser.add_argument("--first-repeat", type=int, default=0, help="index of the first repeat")
     args = parser.parse_args()
     if args.tier == "holdout" and not args.final:
         raise SystemExit("The holdout tier is for final runs only; pass --final to run it.")
@@ -108,7 +110,7 @@ def main() -> None:
     dataset = sync_dataset(client, examples)
     data = select(list(client.list_examples(dataset_name=dataset)), args.only, args.tier)
     spec = settings.single_agent_model
-    for repeat_idx in range(args.repeats):
+    for repeat_idx in range(args.first_repeat, args.first_repeat + args.repeats):
         results = client.evaluate(
             make_target(args.arm, con, settings, repeat_idx),
             data=data,
