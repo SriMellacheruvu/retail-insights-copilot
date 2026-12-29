@@ -1,8 +1,9 @@
 # ADR 001: Hypothesis and decision rule
 
-- **Status:** Proposed. The thresholds below are drafts for the project owner to accept or
-  change. No arm comparison may run until this is marked Accepted and committed.
-- **Date:** 2026-11-26
+- **Status:** Accepted on 2026-12-28 by the project owner. The draft thresholds were kept, and
+  the decision rule is scored on the holdout tier.
+- **Date:** Proposed 2026-11-26. Accepted 2026-12-28, before any multi-agent arm existed or
+  any holdout question was run.
 
 ## Context
 
@@ -31,15 +32,18 @@ noise, and C costs more tokens and latency.
 
 ## Metrics
 
-- **Accuracy (primary):** the share of `answer` questions whose `value` is within
-  `tolerance_pct` of the expected value. Expected values come from hand-written SQL.
+- **Accuracy (primary):** the share of `answer` questions whose `value` is within the
+  question's tolerance of the expected value. A tolerance is absolute or relative, as set in
+  `evals/questions.yaml`. Expected values come from hand-written SQL. Provider errors are
+  excluded from accuracy and counted separately.
 - **Behaviour accuracy:** for `clarify` and `refuse` questions, whether the arm clarified or
   refused.
 - **Routing accuracy, Arm C only:** exact match of routes to `expected_routes`.
 - **Cost:** input and output tokens per question. Free tier means no dollar cost, so tokens
   stand in for it.
-- **Latency:** wall-clock seconds per question, median and p90. Rate-limiter wait is reported
-  separately so pacing is not counted as model time.
+- **Latency:** wall-clock seconds per question, median and p90. It includes time waiting on
+  the client-side free-tier rate limiter, which is the same for every arm at the same model.
+  An arm that makes more model calls waits more, which is a real cost of that design.
 - **Reliability:** structured-output repairs and fallbacks per 100 questions.
 
 ## Design, sized for free-tier quotas
@@ -63,19 +67,22 @@ noise, and C costs more tokens and latency.
   on the accuracy difference.
 - **Models:** the same model for every role in every arm, so the comparison is about
   orchestration rather than model mix. This is `gemini-flash-lite-latest` per
-  `docs/models.md`, with its exact version recorded in run metadata.
+  `docs/models.md`, with its exact version recorded in run metadata. A second free model
+  (Groq or OpenRouter) may be run on the holdout tier as a secondary result. The decision
+  rule applies to the primary model.
+- **Baseline:** Arm A at the agent version current when the final runs start (a3 as of
+  acceptance). Nothing in Arm A changes after the holdout tier is first run.
 
-## Decision rule (draft thresholds)
+## Decision rule
+
+All three rules are scored on the **holdout tier**, 3 repeats per arm. It is the only tier
+no arm was tuned on. Base and hard scores are reported as context and decide nothing.
 
 **Multi-agent is worth it** only if all three hold:
 1. C minus A accuracy on cross-domain questions is at least **+10 percentage points**, and the
    95% confidence interval excludes 0.
 2. Overall accuracy for C is no worse than A by more than **2 points**.
 3. C uses at most **2.5x** A's median tokens per question.
-
-**Open before acceptance:** which tier rules 1 and 2 are scored on. The holdout tier is
-the natural choice, being the only one no arm was tuned on. The alternative is base, hard
-and holdout pooled. The base tier alone cannot show a gain (see Design).
 
 **Multi-agent is not worth it** if 1 fails, or if 1 holds but 3 fails, meaning the gain costs
 too much. "Tie" is reported when the confidence interval includes 0.
@@ -91,3 +98,8 @@ too much. "Tie" is reported when the confidence interval includes 0.
   about multi-agent systems.
 - Changing a threshold after seeing results requires a new ADR that explains why. The original
   rule is still reported.
+- **Known limit, accepted with this rule:** the holdout tier has only 4 cross-domain
+  questions. Over 3 repeats, the confidence interval for rule 1 will be wide. In practice
+  rule 1 holds only if C fixes a cross-domain question that A gets wrong, consistently
+  across repeats. A smaller or noisier gain will read as "tie". That outcome is reported as
+  is, not as evidence that multi-agent cannot help.
