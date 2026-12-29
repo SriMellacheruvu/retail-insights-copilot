@@ -37,3 +37,11 @@ def test_export_env_does_not_override_existing(monkeypatch):
     monkeypatch.setenv("GOOGLE_API_KEY", "from-shell")
     export_env(Settings(_env_file=None, google_api_key="from-dotenv"))
     assert os.environ["GOOGLE_API_KEY"] == "from-shell"
+
+
+def test_local_ollama_model_gets_context_window_and_no_rate_limiter():
+    model = build_chat_model("ollama:llama3.2:3b")  # builds without contacting the server
+    assert model.model == "llama3.2:3b"
+    assert model.num_ctx == 12_288 and model.reasoning is False
+    assert model.num_predict == 2_048  # no runaway generation
+    assert model.rate_limiter is None

@@ -14,6 +14,7 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
+import httpx
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from ric.models import build_chat_model, provider_of
@@ -29,12 +30,15 @@ CANDIDATES = [
     "groq:openai/gpt-oss-20b",
     "groq:openai/gpt-oss-120b",
     "groq:qwen/qwen3.8-27b",
+    "ollama:llama3.2:3b",  # local: needs `ollama serve` running and the model pulled
+    "ollama:qwen3:4b",
 ]
 PROVIDER_KEYS = {
     "google_genai": "GOOGLE_API_KEY",
     "groq": "GROQ_API_KEY",
     "openrouter": "OPENROUTER_API_KEY",
 }
+OLLAMA_URL = "http://localhost:11434/api/version"
 
 ROUTE_QUESTION = "How much did the average price of a dozen eggs change over the past year?"
 SQL_QUESTION = (
@@ -82,6 +86,18 @@ def check_tool_call(model, spec: str, tool, expected: float) -> dict:
     return {"ok": found, "detail": detail, "usage": _usage(reply), "sql": call["args"]["query"]}
 
 
+def skip_reason(spec: str) -> str | None:
+    """Why a candidate cannot run here: a missing key, or no local Ollama server."""
+    provider = provider_of(spec)
+    if provider == "ollama":
+        try:
+            httpx.get(OLLAMA_URL, timeout=2).raise_for_status()
+        except httpx.HTTPError:
+            return "skipped: Ollama server not running"
+        return None
+    return None if os.environ.get(PROVIDER_KEYS[provider]) else "skipped: no key"
+
+
 def run_check(name: str, spec: str, fn, *args) -> dict:
     """Time one check. Errors are recorded as failures, not swallowed or raised."""
     start = time.perf_counter()
@@ -112,8 +128,9 @@ def main() -> None:
     tool = make_sql_tool(con, settings.sql_row_limit, settings.sql_timeout_seconds)
     results = []
     for spec in [c for c in CANDIDATES if only in c]:
-        if not os.environ.get(PROVIDER_KEYS[provider_of(spec)]):
-            results.append({"model": spec, "check": "-", "ok": None, "detail": "skipped: no key"})
+        reason = skip_reason(spec)
+        if reason:
+            results.append({"model": spec, "check": "-", "ok": None, "detail": reason})
             continue
         model = build_chat_model(spec, settings.temperature)
         results.append(run_check("structured", spec, check_structured, model, spec))
