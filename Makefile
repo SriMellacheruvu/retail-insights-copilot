@@ -1,4 +1,4 @@
-.PHONY: install ingest ask eval eval-final scorecard smoke test lint
+.PHONY: install ingest ask eval eval-final scorecard compare smoke test lint
 
 ARM ?= A
 TIER ?= all
@@ -24,6 +24,10 @@ eval-final:
 
 scorecard:
 	uv run python -m scripts.scorecard
+
+# ADR 001 decision rule, one arm against Arm A (holdout tier unless TIER=hard|base).
+compare:
+	uv run python -m scripts.compare --arm $(ARM) --tier $(if $(filter all,$(TIER)),holdout,$(TIER))
 
 smoke:
 	uv run python -m scripts.smoke_models

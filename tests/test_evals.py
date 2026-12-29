@@ -171,3 +171,35 @@ def test_every_arm_is_registered_with_a_version():
 
     assert set(ARMS) == {"A", "B", "C", "C_kw"}
     assert all(callable(fn) and version for fn, version in ARMS.values())
+
+
+def _row(arm_q, score, category="cross_domain", tokens=100, tier="holdout"):
+    out = {"input_tokens": tokens, "output_tokens": 0, "error": None}
+    return {
+        "question_id": arm_q,
+        "category": category,
+        "tier": tier,
+        "scores": {"value_correct": score},
+        "outputs": out,
+    }
+
+
+def test_compare_pairs_questions_and_applies_the_rule():
+    from scripts.compare import median_tokens, paired_diff, per_question, verdict
+
+    base = [_row("q1", 0), _row("q2", 1), _row("q3", 1), _row("q4", 1)]
+    arm = [_row("q1", 1), _row("q2", 1), _row("q3", 1), _row("q4", 1, tokens=300)]
+    cross = paired_diff(
+        per_question(arm, "holdout", "cross_domain"), per_question(base, "holdout", "cross_domain")
+    )
+    assert cross[0] == 25.0 and cross[3] == 4
+    assert cross[1] == 0.0  # 1 fixed question out of 4: the CI touches 0, so it is a tie
+    ratio = median_tokens(arm, "holdout") / median_tokens(base, "holdout")
+    assert verdict(cross, cross, ratio)[-1].startswith("=> Tie")
+
+
+def test_compare_ignores_other_tiers_and_provider_errors():
+    from scripts.compare import per_question
+
+    rows = [_row("q1", 1), _row("q1", None), _row("q2", 0, tier="hard")]
+    assert per_question(rows, "holdout", None) == {"q1": 1}
