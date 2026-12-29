@@ -13,7 +13,7 @@ ingest:
 	uv run python -m ingest.run
 
 ask:
-	uv run python -m ric.ask "$(Q)"
+	uv run python -m ric.ask "$(Q)" $(ARM)
 
 eval:
 	uv run python -m evals.run_eval --arm $(ARM) --tier $(TIER) --repeats $(REPEATS) --first-repeat $(FIRST_REPEAT)

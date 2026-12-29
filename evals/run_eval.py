@@ -14,13 +14,30 @@ from langsmith import Client
 
 from evals.dataset import dataset_fingerprint, load_examples
 from evals.scoring import EVALUATORS, is_provider_error
-from ric.arm_a import AGENT_VERSION, run_arm_a
+from ric import arm_a, arm_b, arm_c
 from ric.schemas import ArmOutput, EvalExample
 from ric.settings import export_env, get_settings
 from ric.sql_tool import connect_read_only
 from ric.tracing import data_vintage, experiment_prefix, git_sha
 
-ARMS = {"A": run_arm_a}  # Phase 2 adds B, C and C_kw here
+# arm -> (run function, agent version). Every arm takes (question, con, settings, repeat_idx).
+ARMS = {
+    "A": (arm_a.run_arm_a, arm_a.AGENT_VERSION),
+    "B": (arm_b.run_arm_b, arm_b.AGENT_VERSION),
+    "C": (arm_c.run_arm_c, arm_c.AGENT_VERSION),
+    "C_kw": (arm_c.run_arm_c_kw, arm_c.AGENT_VERSION),
+}
+
+
+def arm_models(arm: str, settings) -> list[str]:
+    """Model specs an arm uses. ADR 001 runs every role on the same model."""
+    if arm == "A":
+        return [settings.single_agent_model]
+    if arm == "C":
+        return [settings.router_model, settings.analyst_model]
+    return [settings.analyst_model]
+
+
 # A repeat with more provider errors than this (e.g. the free-tier daily quota ran out) is
 # not a measurement: it is saved as "infra-", which the scorecard skips, and the run stops.
 MAX_PROVIDER_ERROR_SHARE = 0.1
@@ -55,7 +72,7 @@ def make_target(arm: str, con, settings, repeat_idx: int):
 
     def target(inputs: dict) -> dict:
         try:
-            out = ARMS[arm](inputs["question"], con, settings, repeat_idx)
+            out = ARMS[arm][0](inputs["question"], con, settings, repeat_idx)
         except Exception as err:  # e.g. a free-tier 503; recorded and counted, not hidden
             out = ArmOutput.model_validate(
                 {
@@ -109,7 +126,8 @@ def main() -> None:
     examples = load_examples(con)
     dataset = sync_dataset(client, examples)
     data = select(list(client.list_examples(dataset_name=dataset)), args.only, args.tier)
-    spec = settings.single_agent_model
+    models = arm_models(args.arm, settings)
+    spec, version = models[-1], ARMS[args.arm][1]
     for repeat_idx in range(args.first_repeat, args.first_repeat + args.repeats):
         results = client.evaluate(
             make_target(args.arm, con, settings, repeat_idx),
@@ -118,8 +136,8 @@ def main() -> None:
             experiment_prefix=experiment_prefix(args.arm, spec, 1, repeat_idx),
             metadata={
                 "arm": args.arm,
-                "models": [spec],
-                "agent_version": AGENT_VERSION,
+                "models": models,
+                "agent_version": version,
                 "git_sha": git_sha(),
                 "data_vintage": data_vintage(con),
                 "repeat_idx": repeat_idx,
@@ -158,7 +176,7 @@ def save_local(rows: list, experiment: str, kind: str, arm: str, repeat_idx: int
                         "question_id": row["example"].inputs["question_id"],
                         "category": row["example"].metadata.get("category"),
                         "tier": row["example"].metadata.get("tier", "base"),
-                        "agent_version": AGENT_VERSION,
+                        "agent_version": ARMS[arm][1],
                         "outputs": row["run"].outputs,
                         "scores": scores,
                     }

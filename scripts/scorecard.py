@@ -54,6 +54,7 @@ def summarize(rows: list[dict]) -> list[str]:
         f"- value accuracy: {_mean([r['scores'].get('value_correct') for r in rows])}",
         f"- behavior accuracy: {_mean([r['scores'].get('behavior_correct') for r in rows])}",
         f"- grounded values: {_mean([r['scores'].get('grounded') for r in rows])}",
+        f"- routing accuracy: {_mean([r['scores'].get('route_correct') for r in rows])}",
         f"- tokens/question: median {statistics.median(tokens):,.0f}",
         f"- latency: median {statistics.median(latency):.1f}s, p90 {_p90(latency):.1f}s",
         "",

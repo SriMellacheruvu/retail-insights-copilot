@@ -44,6 +44,16 @@ def behavior_correct(inputs: dict, outputs: dict, reference_outputs: dict) -> di
     return {"key": "behavior_correct", "score": int(got == want), "comment": f"{got} vs {want}"}
 
 
+def route_correct(inputs: dict, outputs: dict, reference_outputs: dict) -> dict:
+    """Arm C only: did the router pick exactly the expected specialists? Null for arms without
+    a router, provider errors, and questions with no expected route (ambiguous ones)."""
+    routes, expected = outputs.get("routes"), reference_outputs.get("expected_routes") or []
+    if routes is None or not expected or is_provider_error(outputs):
+        return {"key": "route_correct", "score": None}
+    correct = set(routes) == set(expected)
+    return {"key": "route_correct", "score": int(correct), "comment": f"{routes} vs {expected}"}
+
+
 def run_stats(inputs: dict, outputs: dict, reference_outputs: dict) -> dict:
     """Cost and reliability numbers as feedback, so they show as experiment columns."""
     keys = ("input_tokens", "output_tokens", "tool_calls", "sql_errors", "repairs", "latency_s")
@@ -54,4 +64,4 @@ def run_stats(inputs: dict, outputs: dict, reference_outputs: dict) -> dict:
     return {"results": results}
 
 
-EVALUATORS = [value_correct, behavior_correct, run_stats]
+EVALUATORS = [value_correct, behavior_correct, route_correct, run_stats]

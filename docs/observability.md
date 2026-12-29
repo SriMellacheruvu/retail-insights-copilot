@@ -32,6 +32,8 @@ references. The run records these feedback keys per question:
 - `tool_calls` and `sql_errors`.
 - `repairs` and `fallback`.
 - `grounded`: whether `value` is a number some query returned (see Guardrails below).
+- `route_correct` (Arm C and C_kw only): whether the router chose exactly the expected
+  specialists. It is null for ambiguous questions, which have no expected route.
 - `latency_s`.
 
 Scoring rules:
@@ -70,3 +72,19 @@ Tests check three things:
 - Every example query passes the SQL guard and still returns the stated rows on the current
   data.
 - No example reuses an eval question, or the same series and months as an eval query.
+
+## Runs per arm
+
+Every arm shares `ric/agent_loop.py`: the same SQL agent, the same repair limit (2), the same
+query budget and the same token meter. Only the orchestration differs.
+
+| Arm | Run names | What one question costs |
+|---|---|---|
+| A | `armA.single_agent` | one SQL agent |
+| B | `armB.analyst`, `armB.validator`, `armB.analyst_repair` | agent, one validator call, and a second agent pass only if the validator rejects the answer |
+| C | `armC.graph` > `armC.router`, `armC.retail_sales` / `armC.price_inflation`, `armC.synthesizer` | router call, one or two specialists in parallel, and a synthesizer agent only when two specialists both answered |
+| C_kw | `armC_kw.graph` > the same, minus the router call | keyword routing costs no tokens |
+
+Each run's `agents` field lists every agent's queries, repairs and errors. A router or
+validator failure does not stop the arm. It is recorded on that agent: the router falls
+back to both specialists, and the validator falls back to keeping the first answer.

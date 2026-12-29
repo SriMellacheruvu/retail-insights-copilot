@@ -153,3 +153,21 @@ def test_price_tolerance_accepts_a_price_quoted_to_the_cent():
     spec = yaml.safe_load(QUESTIONS_PATH.read_text())["defaults"]["price"]
     assert is_value_correct(0.66, 0.656, spec["tolerance_pct"], spec["tolerance_abs"])
     assert not is_value_correct(0.68, 0.656, spec["tolerance_pct"], spec["tolerance_abs"])
+
+
+def test_route_correct_scores_only_routed_arms():
+    from evals.scoring import route_correct
+
+    ref = {"expected_routes": ["retail_sales", "price_inflation"]}
+    routed = {"routes": ["price_inflation", "retail_sales"], "error": None}
+    assert route_correct({}, routed, ref)["score"] == 1  # order does not matter
+    assert route_correct({}, routed | {"routes": ["retail_sales"]}, ref)["score"] == 0
+    assert route_correct({}, {"routes": None, "error": None}, ref)["score"] is None  # Arm A/B
+    assert route_correct({}, routed, {"expected_routes": []})["score"] is None  # ambiguous
+
+
+def test_every_arm_is_registered_with_a_version():
+    from evals.run_eval import ARMS
+
+    assert set(ARMS) == {"A", "B", "C", "C_kw"}
+    assert all(callable(fn) and version for fn, version in ARMS.values())
